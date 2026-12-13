@@ -27,6 +27,7 @@ public class SettingsService
     public SettingsService()
     {
         Directory.CreateDirectory(DataDir);
+        bool isFirstRun = !File.Exists(SettingsPath);
         Current = Load();
         if (string.IsNullOrWhiteSpace(Current.GalleryPath))
         {
@@ -40,6 +41,12 @@ public class SettingsService
         Current.EnabledBuiltinDicts ??= new System.Collections.Generic.List<string>();
         Directory.CreateDirectory(Current.GalleryPath);
         Directory.CreateDirectory(Current.RecordSavePath);
+
+        // Ensure default auto-start is registered on first run (and path stays synced when enabled)
+        if (isFirstRun)
+            Save();
+        else if (Current.LaunchAtStartup)
+            ApplyAutoStart(true);
     }
 
     private AppSettings Load()

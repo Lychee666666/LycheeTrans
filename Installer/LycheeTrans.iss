@@ -1,6 +1,6 @@
 ﻿; LycheeTrans Multi-Language Windows Installer Script (Inno Setup 6)
 #define MyAppName "LycheeTrans"
-#define MyAppVersion "1.0.2"
+#define MyAppVersion "1.0.3"
 #define MyAppPublisher "LycheeTrans Open Source"
 #define MyAppURL "https://github.com/Lychee666666/LycheeTrans"
 #define MyAppExeName "LycheeTrans.exe"
@@ -55,7 +55,7 @@ spanish.AutoStartApp=Iniciar LycheeTrans automáticamente con Windows
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
-Name: "autostart"; Description: "{cm:AutoStartApp}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "autostart"; Description: "{cm:AutoStartApp}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Files]
 Source: "..\publish\win-x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

@@ -34,7 +34,7 @@ public class AppSettings
     public bool KeepPopupOpenOnBlur { get; set; } = false; // Default false: auto-hide on blur; true: stays open until manually closed
     public bool AutoCopyImageToClipboard { get; set; } = true;
     public bool AutoSaveLookedUpWords { get; set; } = false;
-    public bool LaunchAtStartup { get; set; } = false;
+    public bool LaunchAtStartup { get; set; } = true;
 
     // Gallery & Save settings
     public bool AutoSaveScreenshots { get; set; } = true;

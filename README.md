@@ -93,11 +93,11 @@
 
 前往本仓库右侧 **[Releases](https://github.com/Lychee666666/LycheeTrans/releases)** 下载：
 
-1. **标准多语言安装程序（推荐）**：`LycheeTrans-Setup-v1.0.2-win-x64.exe`
+1. **标准多语言安装程序（推荐）**：`LycheeTrans-Setup-v1.0.3-win-x64.exe`
    - ✅ **自包含 .NET 8 运行时**，无需额外安装任何运行库，双击即装；
    - ✅ 安装向导支持 **9 国语言自由选择**（简体中文 / 繁體中文 / English / 日本語 / 한국어 / Français / Deutsch / Русский / Español）；
-   - ✅ 默认提供**创建桌面快捷方式**、可选**开机后台自启**与完整控制面板卸载。
-2. **绿色便携免安装版**：`LycheeTrans-Portable-v1.0.2-win-x64.zip`
+   - ✅ 默认勾选**创建桌面快捷方式**与**开机静默自启常驻托盘**（可在安装向导或软件设置中随时取消），支持完整控制面板卸载。
+2. **绿色便携免安装版**：`LycheeTrans-Portable-v1.0.3-win-x64.zip`
    - 解压后双击 `LycheeTrans.exe` 即可使用。
 
 > **录屏功能提示**：区域录屏依赖 FFmpeg。若本机未安装 FFmpeg，执行 `winget install Gyan.FFmpeg` 或将 `ffmpeg.exe` 放入程序目录的 `Tools\` 文件夹即可自动识别启用。
@@ -142,6 +142,11 @@ ISCC.exe Installer/LycheeTrans.iss
 ---
 
 ## 📋 更新日志（Changelog）
+
+### v1.0.3
+- **⚡ 默认开启开机静默自启动**：
+  - 安装程序默认勾选「开机自动启动 LycheeTrans（静默常驻托盘）」，安装完成即自动开机自启（仍可在安装向导或「保存与通用设置」中随时一键关闭）；
+  - 软件默认配置同步开启 `LaunchAtStartup = true`，首次运行及启用状态下自动写入并保持当前程序路径的注册表自启动项同步。
 
 ### v1.0.2
 - **⌨️ 底层重写全局快捷键录制与注册系统**：
