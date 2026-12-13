@@ -49,6 +49,7 @@ public class AppSettings
     public bool RecordMicEnabled { get; set; } = true;
     public string RecordMicDevice { get; set; } = "";
     public string RecordSavePath { get; set; } = "";
+    public bool RecordCountdownEnabled { get; set; } = true;
 
     // Built-in dictionary toggles (user chooses whether to enable)
     public List<string> EnabledBuiltinDicts { get; set; } = new();

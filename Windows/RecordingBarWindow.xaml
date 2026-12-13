@@ -8,16 +8,19 @@
         ShowInTaskbar="False"
         SizeToContent="WidthAndHeight"
         KeyDown="Window_KeyDown">
-    <Border Margin="8" Background="#F50F172A" BorderBrush="#EF4444" BorderThickness="1.5" CornerRadius="22" Padding="14,7"
+    <Border Margin="8" Background="#F616161D" BorderBrush="#2CFFFFFF" BorderThickness="1.2" CornerRadius="14" Padding="14,8"
             MouseLeftButtonDown="Border_MouseLeftButtonDown" Cursor="SizeAll">
         <Border.Effect>
-            <DropShadowEffect BlurRadius="16" ShadowDepth="4" Opacity="0.55" Color="Black"/>
+            <DropShadowEffect BlurRadius="22" ShadowDepth="5" Opacity="0.65" Color="Black"/>
         </Border.Effect>
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <Ellipse x:Name="RecDot" Width="10" Height="10" Fill="#EF4444" Margin="0,0,8,0"/>
-            <TextBlock x:Name="TimerText" Text="00:00" Foreground="White" FontWeight="Bold" FontSize="14" FontFamily="Consolas" Margin="0,0,12,0" VerticalAlignment="Center"/>
-            <TextBlock x:Name="MicBadge" Text="🎙️ 麦克风开" Foreground="#94A3B8" FontSize="12" Margin="0,0,12,0" VerticalAlignment="Center"/>
-            <Button x:Name="BtnStop" Content="⏹ 停止并保存" Click="BtnStop_Click" Padding="12,5" Background="#DC2626" Foreground="White" FontWeight="SemiBold" BorderThickness="0" FontSize="12" Cursor="Hand"/>
+            <Ellipse x:Name="RecDot" Width="10" Height="10" Fill="#FF453A" Margin="0,0,8,0"/>
+            <TextBlock x:Name="TimerText" Text="倒计时 3s" Foreground="#F5F5F7" FontWeight="Bold" FontSize="14" FontFamily="Consolas, Segoe UI" Margin="0,0,12,0" VerticalAlignment="Center"/>
+            <TextBlock x:Name="MicBadge" Text="🎙️ 麦克风开" Foreground="#A1A1AA" FontSize="12" Margin="0,0,12,0" VerticalAlignment="Center"/>
+
+            <Button x:Name="BtnPause" Content="⏸ 暂停" Click="BtnPause_Click" Padding="10,5" Margin="0,0,6,0" Background="#1CFFFFFF" Foreground="#F5F5F7" BorderThickness="0" FontSize="12" Cursor="Hand" IsEnabled="False"/>
+            <Button x:Name="BtnDiscard" Content="🗑 放弃" Click="BtnDiscard_Click" Padding="10,5" Margin="0,0,6,0" Background="#1CFFFFFF" Foreground="#FDA4AF" BorderThickness="0" FontSize="12" Cursor="Hand"/>
+            <Button x:Name="BtnStop" Content="⏹ 停止并保存" Click="BtnStop_Click" Padding="12,5" Background="#FF453A" Foreground="White" FontWeight="SemiBold" BorderThickness="0" FontSize="12" Cursor="Hand" IsEnabled="False"/>
         </StackPanel>
     </Border>
 </Window>

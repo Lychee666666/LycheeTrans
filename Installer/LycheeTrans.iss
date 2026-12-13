@@ -1,6 +1,6 @@
 ﻿; LycheeTrans Multi-Language Windows Installer Script (Inno Setup 6)
 #define MyAppName "LycheeTrans"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.0.1"
 #define MyAppPublisher "LycheeTrans Open Source"
 #define MyAppURL "https://github.com/Lychee666666/LycheeTrans"
 #define MyAppExeName "LycheeTrans.exe"

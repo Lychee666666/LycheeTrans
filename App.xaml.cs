@@ -255,7 +255,7 @@ public partial class App : System.Windows.Application
 
     private void StartScreenshotCapture(bool autoTranslate, bool showModeSwitcher)
     {
-        if (_isCapturing || _recorder.IsRecording) return;
+        if (_isCapturing || _recorder.IsActive) return;
         _isCapturing = true;
         CloseUnkeptPopups();
 
@@ -351,6 +351,7 @@ public partial class App : System.Windows.Application
     private void StartScreenRecording(CaptureCompletedEventArgs args)
     {
         _settings.Current.RecordMicEnabled = args.RecordMicEnabled;
+        _settings.Current.RecordCountdownEnabled = args.RecordUseCountdown;
         if (!string.IsNullOrWhiteSpace(args.RecordMicDevice))
             _settings.Current.RecordMicDevice = args.RecordMicDevice;
         _settings.Save();
@@ -359,18 +360,18 @@ public partial class App : System.Windows.Application
             ? SettingsService.DefaultRecordDir
             : _settings.Current.RecordSavePath;
 
-        var (started, msg) = _recorder.StartRecording(args.SelectionPixelRect, args.RecordMicEnabled, args.RecordMicDevice, saveDir);
-        if (!started)
-        {
-            System.Windows.MessageBox.Show(msg, "录屏启动失败", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
-        }
+        var bar = new RecordingBarWindow(
+            _recorder,
+            args.SelectionPixelRect,
+            args.SelectionDipRect,
+            args.RecordMicEnabled,
+            args.RecordMicDevice,
+            saveDir,
+            args.RecordUseCountdown);
 
-        double barTop = Math.Max(10, args.SelectionDipRect.Top - 52);
-        var bar = new RecordingBarWindow(_recorder, args.RecordMicEnabled, args.RecordMicDevice, args.SelectionDipRect.Left, barTop);
         bar.RecordingSaved += outPath =>
         {
-            _trayIcon.ShowBalloonTip(3500, "🎬 录屏已保存", $"已保存至：{outPath}", ToolTipIcon.Info);
+            _trayIcon.ShowBalloonTip(3500, "🎬 录屏已保存", $"已保存高清 MP4：{Path.GetFileName(outPath)}", ToolTipIcon.Info);
             try
             {
                 Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{outPath}\"") { UseShellExecute = true });
@@ -522,8 +523,8 @@ public partial class App : System.Windows.Application
 
     private void ExitApp()
     {
-        if (_recorder.IsRecording)
-            _ = _recorder.StopRecordingAsync();
+        if (_recorder.IsActive)
+            _ = _recorder.StopAndSaveAsync();
 
         if (_hotkeyHost != null)
         {
