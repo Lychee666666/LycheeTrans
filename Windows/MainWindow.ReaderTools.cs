@@ -25,8 +25,10 @@ public partial class MainWindow
     private string _activeAnnotTool = "Highlight"; // Highlight | AreaHighlight | Strikethrough | Underline | Squiggly | FreeText | TextBox | StickyNote | Ink | Eraser | RectShape | EllipseShape | ArrowShape
     private string _activeAnnotColor = "#FDE047";
     private bool _annotDrawing;
+    private PdfPageSlot? _annotActiveSlot;
     private System.Windows.Point _annotStartPt;
     private int _annotStartWordIdx = -1;
+    private int _annotStartBlockId = -1;
     private List<System.Windows.Point> _annotInkPts = new();
 
     // ===== PDF Page Management State =====
@@ -92,7 +94,7 @@ public partial class MainWindow
         _readerLastSearchQuery = "";
         if (ReaderSearchCountText != null) ReaderSearchCountText.Text = "";
         if (ReaderSearchBar != null) ReaderSearchBar.Visibility = Visibility.Collapsed;
-        ReaderPdfOverlay?.Children.Clear();
+        ClearAllPdfOverlays();
     }
 
     private void BtnReaderToggleSearch_Click(object sender, RoutedEventArgs e)
@@ -114,7 +116,7 @@ public partial class MainWindow
             _readerSearchIndex = -1;
             _readerLastSearchQuery = "";
             ReaderSearchCountText.Text = "";
-            ReaderPdfOverlay.Children.Clear();
+            ClearAllPdfOverlays();
         }
     }
 
@@ -170,7 +172,7 @@ public partial class MainWindow
                 {
                     _readerSearchIndex = -1;
                     ReaderSearchCountText.Text = "0 / 0（全文无匹配）";
-                    ReaderPdfOverlay.Children.Clear();
+                    ClearAllPdfOverlays();
                     return;
                 }
                 int firstAtOrAfter = _pdfSearchMatches.FindIndex(m => m.PageIndex >= _readerPageIndex);
@@ -225,36 +227,46 @@ public partial class MainWindow
         var match = _pdfSearchMatches[_readerSearchIndex];
         ReaderSearchCountText.Text = $"{_readerSearchIndex + 1} / {_pdfSearchMatches.Count}（第 {match.PageIndex + 1} 页）";
 
-        if (match.PageIndex != _readerPageIndex)
-            await ShowPdfPageAsync(match.PageIndex, resetScroll: false);
-        else
-            DrawCurrentPageSearchHighlights();
+        if (match.PageIndex < 0 || match.PageIndex >= _pdfPageSlots.Count) return;
+        var slot = _pdfPageSlots[match.PageIndex];
+        _readerPageIndex = match.PageIndex;
+        ReaderPageText.Text = $"{match.PageIndex + 1} / {_docReader.PageCount}";
 
+        // Scroll ReaderPdfScroll smoothly straight to the matched page + exact phrase coordinates!
         if (match.NormRects.Count > 0)
         {
             var first = match.NormRects[0];
-            double imgW = Math.Max(1, ReaderPdfImage.Width);
-            double imgH = Math.Max(1, ReaderPdfImage.Height);
+            double imgW = Math.Max(1, slot.DipWidth);
+            double imgH = Math.Max(1, slot.DipHeight);
             ReaderPdfScroll.UpdateLayout();
             double hostLeft = Math.Max(0, (ReaderPdfScroll.ViewportWidth - 12 - imgW) * 0.5) + 6;
             double matchCenterX = hostLeft + (first.X + first.Width * 0.5) * imgW;
-            double matchCenterY = 6 + (first.Y + first.Height * 0.5) * imgH;
+            double matchCenterY = 6 + slot.TopY + (first.Y + first.Height * 0.5) * imgH;
             ReaderPdfScroll.ScrollToHorizontalOffset(Math.Max(0, matchCenterX - ReaderPdfScroll.ViewportWidth * 0.5));
             ReaderPdfScroll.ScrollToVerticalOffset(Math.Max(0, matchCenterY - ReaderPdfScroll.ViewportHeight * 0.42));
         }
+        else
+        {
+            ScrollToPdfPage(match.PageIndex, immediate: true);
+        }
+
+        await EnsureVisiblePdfPagesRenderedAsync(forceReRender: false);
+        foreach (var s in _pdfPageSlots)
+            DrawSlotSearchHighlights(s);
     }
 
-    private void DrawCurrentPageSearchHighlights()
+    private void DrawSlotSearchHighlights(PdfPageSlot slot)
     {
-        if (_pdfSearchMatches.Count == 0 || ReaderPdfOverlay == null) return;
-        ReaderPdfOverlay.Children.Clear();
-        double w = Math.Max(1, ReaderPdfOverlay.Width);
-        double h = Math.Max(1, ReaderPdfOverlay.Height);
+        if (slot.OverlayCanvas == null) return;
+        slot.OverlayCanvas.Children.Clear();
+        if (_pdfSearchMatches.Count == 0) return;
+        double w = Math.Max(1, slot.OverlayCanvas.Width);
+        double h = Math.Max(1, slot.OverlayCanvas.Height);
 
         for (int i = 0; i < _pdfSearchMatches.Count; i++)
         {
             var m = _pdfSearchMatches[i];
-            if (m.PageIndex != _readerPageIndex) continue;
+            if (m.PageIndex != slot.PageIndex) continue;
             bool isActive = (i == _readerSearchIndex);
 
             foreach (var nr in m.NormRects)
@@ -273,7 +285,7 @@ public partial class MainWindow
                 };
                 Canvas.SetLeft(rect, Math.Max(0, nr.X * w - 2));
                 Canvas.SetTop(rect, Math.Max(0, nr.Y * h - 1));
-                ReaderPdfOverlay.Children.Add(rect);
+                slot.OverlayCanvas.Children.Add(rect);
             }
         }
     }
@@ -409,50 +421,56 @@ public partial class MainWindow
         }
     }
 
-    private bool HandleAnnotMouseDown(System.Windows.Point pt)
+    private bool HandleAnnotMouseDown(PdfPageSlot slot, System.Windows.Point pt)
     {
-        if (!IsAnnotateModeActive || _currentPdfPage == null) return false;
+        if (!IsAnnotateModeActive) return false;
         if (Keyboard.IsKeyDown(Key.Space)) return false; // Space+Drag always pans even in Annotate mode!
 
-        double w = Math.Max(1, ReaderPdfOverlay.Width);
-        double h = Math.Max(1, ReaderPdfOverlay.Height);
+        double w = Math.Max(1, slot.OverlayCanvas.Width);
+        double h = Math.Max(1, slot.OverlayCanvas.Height);
         double nx = Math.Clamp(pt.X / w, 0, 1);
         double ny = Math.Clamp(pt.Y / h, 0, 1);
 
         if (_activeAnnotTool == "Eraser")
         {
             _annotDrawing = true;
-            ReaderPdfHost.CaptureMouse();
-            EraseAtNormPoint(nx, ny);
+            _annotActiveSlot = slot;
+            slot.HostGrid.CaptureMouse();
+            EraseAtNormPoint(slot, nx, ny);
             return true;
         }
 
         if (_activeAnnotTool is "FreeText" or "TextBox" or "StickyNote")
         {
-            OpenInlineAnnotTextInput(nx, ny, _activeAnnotTool);
+            OpenInlineAnnotTextInput(slot, nx, ny, _activeAnnotTool);
             return true;
         }
 
         _annotDrawing = true;
+        _annotActiveSlot = slot;
         _annotStartPt = pt;
+        var words = GetSlotWords(slot);
         _annotStartWordIdx = _activeAnnotTool is "Highlight" or "Strikethrough" or "Underline" or "Squiggly"
-            ? DocumentReaderService.FindNearestWordIndex(_currentPdfPage.Words, nx, ny, requireDirectHit: false)
+            ? DocumentReaderService.FindNearestWordIndex(words, nx, ny, requireDirectHit: false)
+            : -1;
+        _annotStartBlockId = (_annotStartWordIdx >= 0 && _annotStartWordIdx < words.Count)
+            ? words[_annotStartWordIdx].BlockId
             : -1;
         _annotInkPts = new List<System.Windows.Point> { pt };
-        ReaderPdfOverlay.Children.Clear();
-        ReaderPdfHost.CaptureMouse();
+        slot.OverlayCanvas.Children.Clear();
+        slot.HostGrid.CaptureMouse();
         return true;
     }
 
-    private bool HandleAnnotMouseMove(System.Windows.Point cur)
+    private bool HandleAnnotMouseMove(PdfPageSlot slot, System.Windows.Point cur)
     {
-        if (!IsAnnotateModeActive || _currentPdfPage == null) return false;
-        double w = Math.Max(1, ReaderPdfOverlay.Width);
-        double h = Math.Max(1, ReaderPdfOverlay.Height);
+        if (!IsAnnotateModeActive) return false;
+        double w = Math.Max(1, slot.OverlayCanvas.Width);
+        double h = Math.Max(1, slot.OverlayCanvas.Height);
 
-        if (!_annotDrawing)
+        if (!_annotDrawing || _annotActiveSlot != slot)
         {
-            ReaderPdfHost.Cursor = _activeAnnotTool switch
+            slot.HostGrid.Cursor = _activeAnnotTool switch
             {
                 "Eraser" => System.Windows.Input.Cursors.Cross,
                 "Highlight" or "Strikethrough" or "Underline" or "Squiggly" => System.Windows.Input.Cursors.IBeam,
@@ -466,11 +484,11 @@ public partial class MainWindow
 
         if (_activeAnnotTool == "Eraser")
         {
-            EraseAtNormPoint(nx, ny);
+            EraseAtNormPoint(slot, nx, ny);
             return true;
         }
 
-        ReaderPdfOverlay.Children.Clear();
+        slot.OverlayCanvas.Children.Clear();
         var col = ParseAnnotColor(_activeAnnotColor);
 
         if (_activeAnnotTool == "Ink")
@@ -486,7 +504,7 @@ public partial class MainWindow
                 StrokeEndLineCap = PenLineCap.Round
             };
             foreach (var p in _annotInkPts) poly.Points.Add(p);
-            ReaderPdfOverlay.Children.Add(poly);
+            slot.OverlayCanvas.Children.Add(poly);
             return true;
         }
 
@@ -497,10 +515,11 @@ public partial class MainWindow
 
         if (_activeAnnotTool is "Highlight" or "Strikethrough" or "Underline" or "Squiggly")
         {
-            int endIdx = DocumentReaderService.FindNearestWordIndex(_currentPdfPage.Words, nx, ny, requireDirectHit: false);
+            var words = GetSlotWords(slot);
+            int endIdx = DocumentReaderService.FindNearestWordIndex(words, nx, ny, requireDirectHit: false, preferredBlockId: _annotStartBlockId);
             if (_annotStartWordIdx >= 0 && endIdx >= 0)
             {
-                var (_, matched) = DocumentReaderService.ExtractLinearSelection(_currentPdfPage.Words, _annotStartWordIdx, endIdx, false);
+                var (_, matched) = DocumentReaderService.ExtractLinearSelection(words, _annotStartWordIdx, endIdx, false);
                 var strips = DocumentReaderService.MergeWordsIntoLineRects(matched);
                 foreach (var sr in strips)
                 {
@@ -513,7 +532,7 @@ public partial class MainWindow
                     };
                     Canvas.SetLeft(r, sr.X * w);
                     Canvas.SetTop(r, sr.Y * h);
-                    ReaderPdfOverlay.Children.Add(r);
+                    slot.OverlayCanvas.Children.Add(r);
                 }
             }
             return true;
@@ -530,7 +549,7 @@ public partial class MainWindow
                 Height = Math.Max(2, y2 - y1)
             };
             Canvas.SetLeft(r, x1); Canvas.SetTop(r, y1);
-            ReaderPdfOverlay.Children.Add(r);
+            slot.OverlayCanvas.Children.Add(r);
         }
         else if (_activeAnnotTool == "RectShape")
         {
@@ -542,7 +561,7 @@ public partial class MainWindow
                 Height = Math.Max(2, y2 - y1)
             };
             Canvas.SetLeft(r, x1); Canvas.SetTop(r, y1);
-            ReaderPdfOverlay.Children.Add(r);
+            slot.OverlayCanvas.Children.Add(r);
         }
         else if (_activeAnnotTool == "EllipseShape")
         {
@@ -554,27 +573,27 @@ public partial class MainWindow
                 Height = Math.Max(2, y2 - y1)
             };
             Canvas.SetLeft(el, x1); Canvas.SetTop(el, y1);
-            ReaderPdfOverlay.Children.Add(el);
+            slot.OverlayCanvas.Children.Add(el);
         }
         else if (_activeAnnotTool == "ArrowShape")
         {
-            DrawArrowOnCanvas(ReaderPdfOverlay, _annotStartPt, cur, col, 2.2);
+            DrawArrowOnCanvas(slot.OverlayCanvas, _annotStartPt, cur, col, 2.2);
         }
         return true;
     }
 
-    private bool HandleAnnotMouseUp(System.Windows.Point cur)
+    private bool HandleAnnotMouseUp(PdfPageSlot slot, System.Windows.Point cur)
     {
-        if (!_annotDrawing) return false;
+        if (!_annotDrawing || _annotActiveSlot != slot) return false;
         _annotDrawing = false;
-        if (ReaderPdfHost.IsMouseCaptured) ReaderPdfHost.ReleaseMouseCapture();
-        ReaderPdfOverlay.Children.Clear();
-        if (_currentPdfPage == null) return true;
+        _annotActiveSlot = null;
+        if (slot.HostGrid.IsMouseCaptured) slot.HostGrid.ReleaseMouseCapture();
+        slot.OverlayCanvas.Children.Clear();
 
         if (_activeAnnotTool == "Eraser") return true;
 
-        double w = Math.Max(1, ReaderPdfOverlay.Width);
-        double h = Math.Max(1, ReaderPdfOverlay.Height);
+        double w = Math.Max(1, slot.OverlayCanvas.Width);
+        double h = Math.Max(1, slot.OverlayCanvas.Height);
 
         if (_activeAnnotTool == "Ink")
         {
@@ -582,13 +601,13 @@ public partial class MainWindow
             {
                 _annotService.Add(new PdfAnnotationItem
                 {
-                    PageIndex = _readerPageIndex,
+                    PageIndex = slot.PageIndex,
                     Type = PdfAnnotationType.Ink,
                     ColorHex = _activeAnnotColor,
                     StrokeWidth = 2.4,
                     Points = _annotInkPts.Select(p => new NormPointDto { X = Math.Clamp(p.X / w, 0, 1), Y = Math.Clamp(p.Y / h, 0, 1) }).ToList()
                 });
-                RenderCurrentPageAnnotations();
+                RenderSlotAnnotations(slot);
             }
             return true;
         }
@@ -603,11 +622,12 @@ public partial class MainWindow
         {
             double nx = Math.Clamp(cur.X / w, 0, 1);
             double ny = Math.Clamp(cur.Y / h, 0, 1);
-            int endIdx = DocumentReaderService.FindNearestWordIndex(_currentPdfPage.Words, nx, ny, requireDirectHit: false);
+            var words = GetSlotWords(slot);
+            int endIdx = DocumentReaderService.FindNearestWordIndex(words, nx, ny, requireDirectHit: false, preferredBlockId: _annotStartBlockId);
             List<NormRectDto> rects;
             if (_annotStartWordIdx >= 0 && endIdx >= 0)
             {
-                var (_, matched) = DocumentReaderService.ExtractLinearSelection(_currentPdfPage.Words, _annotStartWordIdx, endIdx, false);
+                var (_, matched) = DocumentReaderService.ExtractLinearSelection(words, _annotStartWordIdx, endIdx, false);
                 rects = DocumentReaderService.MergeWordsIntoLineRects(matched)
                     .Select(sr => new NormRectDto { X = sr.X, Y = sr.Y, W = sr.Width, H = sr.Height })
                     .ToList();
@@ -626,12 +646,12 @@ public partial class MainWindow
             };
             _annotService.Add(new PdfAnnotationItem
             {
-                PageIndex = _readerPageIndex,
+                PageIndex = slot.PageIndex,
                 Type = type,
                 ColorHex = _activeAnnotColor,
                 Rects = rects
             });
-            RenderCurrentPageAnnotations();
+            RenderSlotAnnotations(slot);
             return true;
         }
 
@@ -639,7 +659,7 @@ public partial class MainWindow
         {
             _annotService.Add(new PdfAnnotationItem
             {
-                PageIndex = _readerPageIndex,
+                PageIndex = slot.PageIndex,
                 Type = PdfAnnotationType.ArrowShape,
                 ColorHex = _activeAnnotColor,
                 StrokeWidth = 2.2,
@@ -649,7 +669,7 @@ public partial class MainWindow
                     new() { X = Math.Clamp(cur.X / w, 0, 1), Y = Math.Clamp(cur.Y / h, 0, 1) }
                 }
             });
-            RenderCurrentPageAnnotations();
+            RenderSlotAnnotations(slot);
             return true;
         }
 
@@ -661,27 +681,27 @@ public partial class MainWindow
         };
         _annotService.Add(new PdfAnnotationItem
         {
-            PageIndex = _readerPageIndex,
+            PageIndex = slot.PageIndex,
             Type = boxType,
             ColorHex = _activeAnnotColor,
             StrokeWidth = 2.2,
             Rects = new List<NormRectDto> { new() { X = x1 / w, Y = y1 / h, W = (x2 - x1) / w, H = (y2 - y1) / h } }
         });
-        RenderCurrentPageAnnotations();
+        RenderSlotAnnotations(slot);
         return true;
     }
 
-    private void EraseAtNormPoint(double nx, double ny)
+    private void EraseAtNormPoint(PdfPageSlot slot, double nx, double ny)
     {
-        var hit = _annotService.HitTest(_readerPageIndex, nx, ny);
+        var hit = _annotService.HitTest(slot.PageIndex, nx, ny);
         if (hit != null)
         {
             _annotService.RemoveById(hit.Id);
-            RenderCurrentPageAnnotations();
+            RenderSlotAnnotations(slot);
         }
     }
 
-    private void OpenInlineAnnotTextInput(double nx, double ny, string toolKind, PdfAnnotationItem? existing = null)
+    private void OpenInlineAnnotTextInput(PdfPageSlot slot, double nx, double ny, string toolKind, PdfAnnotationItem? existing = null)
     {
         string title = toolKind switch
         {
@@ -708,25 +728,35 @@ public partial class MainWindow
             };
             _annotService.Add(new PdfAnnotationItem
             {
-                PageIndex = _readerPageIndex,
+                PageIndex = slot.PageIndex,
                 Type = t,
                 ColorHex = _activeAnnotColor == "#FDE047" && t == PdfAnnotationType.FreeText ? "#DC2626" : _activeAnnotColor,
                 Text = text,
                 Rects = new List<NormRectDto> { new() { X = nx, Y = ny, W = 0.04, H = 0.04 } }
             });
         }
-        RenderCurrentPageAnnotations();
+        RenderSlotAnnotations(slot);
     }
 
     private void RenderCurrentPageAnnotations()
     {
-        if (ReaderPdfAnnotLayer == null) return;
-        ReaderPdfAnnotLayer.Children.Clear();
-        double w = Math.Max(1, ReaderPdfAnnotLayer.Width);
-        double h = Math.Max(1, ReaderPdfAnnotLayer.Height);
+        foreach (var s in _pdfPageSlots)
+        {
+            if (s.PageImage.Source != null || s.PageIndex == _readerPageIndex)
+                RenderSlotAnnotations(s);
+        }
+    }
+
+    private void RenderSlotAnnotations(PdfPageSlot slot)
+    {
+        var layer = slot.AnnotCanvas;
+        if (layer == null) return;
+        layer.Children.Clear();
+        double w = Math.Max(1, layer.Width);
+        double h = Math.Max(1, layer.Height);
         if (w <= 2 || h <= 2) return;
 
-        var items = _annotService.GetForPage(_readerPageIndex);
+        var items = _annotService.GetForPage(slot.PageIndex);
         foreach (var item in items)
         {
             var col = ParseAnnotColor(item.ColorHex);
@@ -746,7 +776,7 @@ public partial class MainWindow
                         };
                         Canvas.SetLeft(rect, r.X * w);
                         Canvas.SetTop(rect, r.Y * h);
-                        ReaderPdfAnnotLayer.Children.Add(rect);
+                        layer.Children.Add(rect);
                     }
                     break;
 
@@ -754,7 +784,7 @@ public partial class MainWindow
                     foreach (var r in item.Rects)
                     {
                         double cy = (r.Y + r.H * 0.52) * h;
-                        ReaderPdfAnnotLayer.Children.Add(new Line
+                        layer.Children.Add(new Line
                         {
                             X1 = r.X * w, Y1 = cy, X2 = (r.X + r.W) * w, Y2 = cy,
                             Stroke = new SolidColorBrush(col),
@@ -768,7 +798,7 @@ public partial class MainWindow
                     foreach (var r in item.Rects)
                     {
                         double by = (r.Y + r.H) * h;
-                        ReaderPdfAnnotLayer.Children.Add(new Line
+                        layer.Children.Add(new Line
                         {
                             X1 = r.X * w, Y1 = by, X2 = (r.X + r.W) * w, Y2 = by,
                             Stroke = new SolidColorBrush(col),
@@ -796,7 +826,7 @@ public partial class MainWindow
                             wave.Points.Add(new System.Windows.Point(x, baseY + (up ? -1.4 : 1.4)));
                             up = !up;
                         }
-                        ReaderPdfAnnotLayer.Children.Add(wave);
+                        layer.Children.Add(wave);
                     }
                     break;
 
@@ -814,7 +844,7 @@ public partial class MainWindow
                         };
                         foreach (var p in item.Points)
                             poly.Points.Add(new System.Windows.Point(p.X * w, p.Y * h));
-                        ReaderPdfAnnotLayer.Children.Add(poly);
+                        layer.Children.Add(poly);
                     }
                     break;
 
@@ -831,7 +861,7 @@ public partial class MainWindow
                         };
                         Canvas.SetLeft(rect, r.X * w);
                         Canvas.SetTop(rect, r.Y * h);
-                        ReaderPdfAnnotLayer.Children.Add(rect);
+                        layer.Children.Add(rect);
                     }
                     break;
 
@@ -848,7 +878,7 @@ public partial class MainWindow
                         };
                         Canvas.SetLeft(el, r.X * w);
                         Canvas.SetTop(el, r.Y * h);
-                        ReaderPdfAnnotLayer.Children.Add(el);
+                        layer.Children.Add(el);
                     }
                     break;
 
@@ -857,7 +887,7 @@ public partial class MainWindow
                     {
                         var p1 = new System.Windows.Point(item.Points[0].X * w, item.Points[0].Y * h);
                         var p2 = new System.Windows.Point(item.Points[1].X * w, item.Points[1].Y * h);
-                        DrawArrowOnCanvas(ReaderPdfAnnotLayer, p1, p2, col, Math.Max(1.8, item.StrokeWidth));
+                        DrawArrowOnCanvas(layer, p1, p2, col, Math.Max(1.8, item.StrokeWidth));
                     }
                     break;
 
@@ -883,16 +913,16 @@ public partial class MainWindow
                             if (IsAnnotateModeActive && _activeAnnotTool == "Eraser")
                             {
                                 _annotService.RemoveById(captured.Id);
-                                RenderCurrentPageAnnotations();
+                                RenderSlotAnnotations(slot);
                             }
                             else
                             {
-                                OpenInlineAnnotTextInput(r.X, r.Y, "FreeText", captured);
+                                OpenInlineAnnotTextInput(slot, r.X, r.Y, "FreeText", captured);
                             }
                         };
                         Canvas.SetLeft(tb, r.X * w);
                         Canvas.SetTop(tb, r.Y * h);
-                        ReaderPdfAnnotLayer.Children.Add(tb);
+                        layer.Children.Add(tb);
                     }
                     break;
 
@@ -925,16 +955,16 @@ public partial class MainWindow
                             if (IsAnnotateModeActive && _activeAnnotTool == "Eraser")
                             {
                                 _annotService.RemoveById(captured.Id);
-                                RenderCurrentPageAnnotations();
+                                RenderSlotAnnotations(slot);
                             }
                             else
                             {
-                                OpenInlineAnnotTextInput(r.X, r.Y, "TextBox", captured);
+                                OpenInlineAnnotTextInput(slot, r.X, r.Y, "TextBox", captured);
                             }
                         };
                         Canvas.SetLeft(box, r.X * w);
                         Canvas.SetTop(box, r.Y * h);
-                        ReaderPdfAnnotLayer.Children.Add(box);
+                        layer.Children.Add(box);
                     }
                     break;
 
@@ -966,16 +996,16 @@ public partial class MainWindow
                             if (IsAnnotateModeActive && _activeAnnotTool == "Eraser")
                             {
                                 _annotService.RemoveById(captured.Id);
-                                RenderCurrentPageAnnotations();
+                                RenderSlotAnnotations(slot);
                             }
                             else
                             {
-                                OpenInlineAnnotTextInput(r.X, r.Y, "StickyNote", captured);
+                                OpenInlineAnnotTextInput(slot, r.X, r.Y, "StickyNote", captured);
                             }
                         };
                         Canvas.SetLeft(badge, Math.Max(0, r.X * w - 12));
                         Canvas.SetTop(badge, Math.Max(0, r.Y * h - 12));
-                        ReaderPdfAnnotLayer.Children.Add(badge);
+                        layer.Children.Add(badge);
                     }
                     break;
             }
@@ -1168,7 +1198,7 @@ public partial class MainWindow
         if (_selectedPdfPages.Count == 0) _selectedPdfPages.Add(_readerPageIndex);
         ReaderPagesStatusText.Text = $"✅ {statusMsg}";
         ReaderSpeedText.Text = statusMsg;
-        await ShowPdfPageAsync(_readerPageIndex, resetScroll: false);
+        await BuildContinuousPdfSlotsAsync(_readerPageIndex);
         if (IsPagesModeActive)
             await RefreshPageThumbnailsAsync();
     }

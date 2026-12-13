@@ -473,30 +473,15 @@
                                 </StackPanel>
                             </ScrollViewer>
 
-                            <!-- PDF Original Page Renderer with Ctrl+Wheel HiDPI Lossless Zoom, Blank-Area Hand Pan & Lifted Zhiyun Horizontal ScrollBar -->
+                            <!-- Continuous Multi-Page Vertical PDF Scroll Viewer (Chromium PDFium ClearType + Blank-Area Hand Pan + Lifted ScrollBar) -->
                             <ScrollViewer x:Name="ReaderPdfScroll" Visibility="Collapsed" Margin="0,0,0,16" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Background="{DynamicResource BgCanvas}" Padding="6,6,6,6"
+                                          ScrollChanged="ReaderPdfScroll_ScrollChanged"
                                           PreviewMouseWheel="ReaderPdfScroll_PreviewMouseWheel"
                                           MouseLeftButtonDown="ReaderPdfScroll_MouseDown"
                                           PreviewMouseDown="ReaderPdfScroll_PreviewMouseDown"
                                           PreviewMouseMove="ReaderPdfScroll_PreviewMouseMove"
                                           PreviewMouseUp="ReaderPdfScroll_PreviewMouseUp">
-                                <Grid x:Name="ReaderPdfHost" HorizontalAlignment="Center" VerticalAlignment="Top" Cursor="IBeam"
-                                      UseLayoutRounding="True" SnapsToDevicePixels="True"
-                                      MouseLeftButtonDown="ReaderPdfHost_MouseDown"
-                                      MouseMove="ReaderPdfHost_MouseMove"
-                                      MouseLeftButtonUp="ReaderPdfHost_MouseUp">
-                                    <!-- Sibling shadow behind PDF image so DropShadowEffect NEVER downsamples HiDPI text! -->
-                                    <Border Background="White" CornerRadius="2" IsHitTestVisible="False">
-                                        <Border.Effect>
-                                            <DropShadowEffect BlurRadius="14" ShadowDepth="2" Opacity="0.22" Color="Black"/>
-                                        </Border.Effect>
-                                    </Border>
-                                    <Image x:Name="ReaderPdfImage" Stretch="Fill" UseLayoutRounding="True" SnapsToDevicePixels="True" RenderOptions.BitmapScalingMode="HighQuality"/>
-                                    <!-- Persistent Vector Annotations Layer (scales cleanly with PDF zoom!) -->
-                                    <Canvas x:Name="ReaderPdfAnnotLayer" Background="Transparent" IsHitTestVisible="True"/>
-                                    <!-- Live Selection / Search Highlight / Drawing Preview Overlay -->
-                                    <Canvas x:Name="ReaderPdfOverlay" IsHitTestVisible="False"/>
-                                </Grid>
+                                <StackPanel x:Name="ReaderPdfPagesStack" HorizontalAlignment="Center" VerticalAlignment="Top" UseLayoutRounding="True" SnapsToDevicePixels="True"/>
                             </ScrollViewer>
 
                             <!-- Visual PDF Page Thumbnail Manager Grid (for the "页面" Tab!) -->

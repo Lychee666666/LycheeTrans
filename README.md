@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-v1.0.4-0A84FF?style=flat-square" alt="Version"/>
+  <img src="https://img.shields.io/badge/Version-v1.0.5-0A84FF?style=flat-square" alt="Version"/>
   <img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20(x64)-0A84FF?style=flat-square&logo=windows" alt="Platform"/>
   <img src="https://img.shields.io/badge/PDF%20Engine-Chromium%20PDFium%20ClearType-10B981?style=flat-square" alt="Chromium PDFium"/>
   <img src="https://img.shields.io/badge/OCR-WinRT%20Local%20Offline%20(~80ms)-30D158?style=flat-square" alt="Local OCR"/>
@@ -115,11 +115,11 @@
 
 前往本仓库右侧 **[Releases](https://github.com/Lychee666666/LycheeTrans/releases)** 下载：
 
-1. **标准多语言安装程序（推荐）**：`LycheeTrans-Setup-v1.0.4-win-x64.exe`
+1. **标准多语言安装程序（推荐）**：`LycheeTrans-Setup-v1.0.5-win-x64.exe`
    - ✅ **自包含 .NET 8 运行时 + Chromium PDFium 内核**，无需额外安装任何运行库或 WebView2，双击即装；
    - ✅ 安装向导支持 **9 国语言自由选择**（简体中文 / 繁體中文 / English / 日本語 / 한국어 / Français / Deutsch / Русский / Español）；
    - ✅ 默认勾选**创建桌面快捷方式**与**开机静默自启常驻托盘**（可在安装向导或软件设置中随时取消），支持完整控制面板卸载。
-2. **绿色便携免安装版**：`LycheeTrans-Portable-v1.0.4-win-x64.zip`
+2. **绿色便携免安装版**：`LycheeTrans-Portable-v1.0.5-win-x64.zip`
    - 解压后双击 `LycheeTrans.exe` 即可使用。
 
 > **录屏功能提示**：区域录屏依赖 FFmpeg。若本机未安装 FFmpeg，执行 `winget install Gyan.FFmpeg` 或将 `ffmpeg.exe` 放入程序目录的 `Tools\` 文件夹即可自动识别启用。
@@ -164,6 +164,16 @@ ISCC.exe Installer/LycheeTrans.iss
 ---
 
 ## 📋 更新日志（Changelog）
+
+### v1.0.5（学术 PDF 阅读体验终极完善：连续滚动全页 + 递归 XY-Cut 精准分栏零串栏）
+- **📜 全文档连续纵向滚轮翻页（仿知云 / Edge 长卷阅读）**：
+  - 导入 PDF 后所有页面自动连续排列，鼠标滚轮向下滑即可直接从第 1 页流畅阅读到最后一页，无需手动一页一页点翻页；
+  - 顶部页码随滚动位置实时自动同步并记忆上次阅读进度；
+  - 内置视口懒加载 Chromium PDFium 1:1 ClearType 高清渲染与远处页面自动内存回收，长篇论文与教材依旧丝滑省内存；
+  - `Ctrl + 滚轮` 鼠标中心缩放、`🔍 查找` 跨页高亮定位、`注释` 多页批注全部无缝适配连续滚动视图。
+- **🎯 递归 XY-Cut 学术版面分栏与列锁定划选（彻底零串栏）**：
+  - 全面重写 PDF 版面词序分析算法：精准区分通栏标题/页脚、不对称分栏（如 Elsevier `ARTICLE INFO | ABSTRACT` 25%/75% 栏位）与标准双栏正文（50%/50%），按真实分栏顺序排列并为每个独立列分配列锁；
+  - 划选左栏只选左栏、划选右栏只选右栏、点选单个词只选该词，彻底根治双栏论文串栏选中问题（阅读翻译与注释高亮/下划线/删除线/波浪线同步生效）。
 
 ### v1.0.4（重磅大更新：知云文献翻译级 PDF 全能工作台 + 自由配色工作室 + 弹窗全面进化）
 - **📄 全新「文献阅读翻译」工作台（全面替代知云文献翻译）**：

@@ -154,7 +154,6 @@ public partial class MainWindow : Window
     private TranslationResult? _lastManualResult;
     private readonly DocumentReaderService _docReader = new();
     private readonly AcademicGlossaryService _glossary = new();
-    private RenderedPdfPage? _currentPdfPage;
     private int _readerPageIndex;
     private double _readerZoom = 1.0;
     private double _readerBaseFitWidth = 760;
@@ -165,8 +164,10 @@ public partial class MainWindow : Window
     private bool _pdfDragging;
     private bool _pdfPanning;
     private System.Windows.Point _pdfDragStart;
+    private PdfPageSlot? _pdfSelectSlot;
     private int _pdfSelectStartWordIdx = -1;
     private int _pdfSelectEndWordIdx = -1;
+    private int _pdfSelectStartBlockId = -1;
     private System.Windows.Point _pdfPanStartPt;
     private double _pdfPanStartH;
     private double _pdfPanStartV;
@@ -1539,8 +1540,8 @@ public partial class MainWindow : Window
         ClearReaderSearchState();
         _annotService.LoadForDocument("");
         _selectedPdfPages.Clear();
+        ClearContinuousPdfSlots();
         _docReader.CloseCurrent();
-        _currentPdfPage = null;
         ReaderTabDoc.Visibility = Visibility.Collapsed;
         ShowReaderHomeTab();
     }
@@ -1640,11 +1641,12 @@ public partial class MainWindow : Window
             ReaderModePage.IsChecked = true;
             ShowReaderDocTab();
             ReaderPdfScroll.UpdateLayout();
-            _readerBaseFitWidth = Math.Max(680, ReaderPdfScroll.ActualWidth - 28);
-            await ShowPdfPageAsync(_readerPageIndex);
+            _readerBaseFitWidth = Math.Max(680, ReaderPdfScroll.ActualWidth - 36);
+            await BuildContinuousPdfSlotsAsync(_readerPageIndex);
         }
         else
         {
+            ClearContinuousPdfSlots();
             ReaderModeText.IsChecked = true;
             ShowReaderDocTab();
             ReaderTextViewer.Text = _docReader.FullPlainText;
@@ -1652,107 +1654,362 @@ public partial class MainWindow : Window
         }
     }
 
+    private const double PdfPageGap = 14.0;
+    private readonly List<PdfPageSlot> _pdfPageSlots = new();
+    private int _pdfDocSessionId;
+    private bool _suppressScrollSync;
+
+    private sealed class PdfPageSlot
+    {
+        public int PageIndex { get; set; }
+        public double AspectRatio { get; set; } = 0.707;
+        public Grid HostGrid { get; set; } = null!;
+        public System.Windows.Controls.Image PageImage { get; set; } = null!;
+        public Canvas AnnotCanvas { get; set; } = null!;
+        public Canvas OverlayCanvas { get; set; } = null!;
+        public RenderedPdfPage? Rendered { get; set; }
+        public int RenderedPhysW { get; set; }
+        public bool IsRendering { get; set; }
+        public double DipWidth { get; set; }
+        public double DipHeight { get; set; }
+        public double TopY { get; set; }
+    }
+
+    private void ClearContinuousPdfSlots()
+    {
+        _pdfDocSessionId++;
+        _pdfPageSlots.Clear();
+        _pdfSelectSlot = null;
+        _annotActiveSlot = null;
+        ReaderPdfPagesStack?.Children.Clear();
+    }
+
+    private void ClearAllPdfOverlays()
+    {
+        foreach (var s in _pdfPageSlots)
+            s.OverlayCanvas.Children.Clear();
+    }
+
+    private async System.Threading.Tasks.Task BuildContinuousPdfSlotsAsync(int startPageIndex)
+    {
+        ClearContinuousPdfSlots();
+        if (!_docReader.IsLoaded || _docReader.Kind != ReaderDocKind.Pdf) return;
+
+        int session = _pdfDocSessionId;
+        var aspects = await System.Threading.Tasks.Task.Run(() => _docReader.GetAllPageAspectRatios());
+        if (session != _pdfDocSessionId) return;
+
+        double dispW = _readerBaseFitWidth * _readerZoom;
+        double curY = 0;
+
+        for (int i = 0; i < aspects.Count; i++)
+        {
+            double ar = aspects[i];
+            double dispH = dispW / Math.Max(0.25, ar);
+
+            var shadow = new Border
+            {
+                Background = System.Windows.Media.Brushes.White,
+                CornerRadius = new CornerRadius(2),
+                IsHitTestVisible = false,
+                Effect = new System.Windows.Media.Effects.DropShadowEffect
+                {
+                    BlurRadius = 14, ShadowDepth = 2, Opacity = 0.22, Color = Colors.Black
+                }
+            };
+
+            var img = new System.Windows.Controls.Image
+            {
+                Width = dispW,
+                Height = dispH,
+                Stretch = Stretch.Fill,
+                UseLayoutRounding = true,
+                SnapsToDevicePixels = true
+            };
+            RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.NearestNeighbor);
+
+            var annotCanvas = new Canvas { Width = dispW, Height = dispH, Background = System.Windows.Media.Brushes.Transparent, IsHitTestVisible = true };
+            var overlayCanvas = new Canvas { Width = dispW, Height = dispH, IsHitTestVisible = false };
+
+            var host = new Grid
+            {
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                Margin = new Thickness(0, 0, 0, i == aspects.Count - 1 ? 6 : PdfPageGap),
+                Cursor = System.Windows.Input.Cursors.IBeam,
+                UseLayoutRounding = true,
+                SnapsToDevicePixels = true
+            };
+            host.Children.Add(shadow);
+            host.Children.Add(img);
+            host.Children.Add(annotCanvas);
+            host.Children.Add(overlayCanvas);
+
+            var slot = new PdfPageSlot
+            {
+                PageIndex = i,
+                AspectRatio = ar,
+                HostGrid = host,
+                PageImage = img,
+                AnnotCanvas = annotCanvas,
+                OverlayCanvas = overlayCanvas,
+                DipWidth = dispW,
+                DipHeight = dispH,
+                TopY = curY
+            };
+            curY += dispH + PdfPageGap;
+
+            host.MouseLeftButtonDown += (s, ev) => PdfSlot_MouseDown(slot, ev);
+            host.MouseMove += (s, ev) => PdfSlot_MouseMove(slot, ev);
+            host.MouseLeftButtonUp += (s, ev) => PdfSlot_MouseUp(slot, ev);
+
+            _pdfPageSlots.Add(slot);
+            ReaderPdfPagesStack.Children.Add(host);
+        }
+
+        _readerPageIndex = Math.Clamp(startPageIndex, 0, Math.Max(0, _pdfPageSlots.Count - 1));
+        ReaderPageText.Text = $"{_readerPageIndex + 1} / {_docReader.PageCount}";
+        ReaderPdfScroll.UpdateLayout();
+        ScrollToPdfPage(_readerPageIndex, immediate: true);
+        await EnsureVisiblePdfPagesRenderedAsync(forceReRender: true);
+    }
+
+    private void UpdateSlotLayoutPositions()
+    {
+        double curY = 0;
+        foreach (var s in _pdfPageSlots)
+        {
+            s.TopY = curY;
+            curY += s.DipHeight + PdfPageGap;
+        }
+    }
+
+    private void ScrollToPdfPage(int pageIndex, bool immediate = false)
+    {
+        if (_pdfPageSlots.Count == 0) return;
+        pageIndex = Math.Clamp(pageIndex, 0, _pdfPageSlots.Count - 1);
+        _readerPageIndex = pageIndex;
+        ReaderPageText.Text = $"{pageIndex + 1} / {_docReader.PageCount}";
+        UpdateCurrentRecentPage(pageIndex);
+
+        _suppressScrollSync = true;
+        ReaderPdfScroll.ScrollToVerticalOffset(Math.Max(0, _pdfPageSlots[pageIndex].TopY));
+        _suppressScrollSync = false;
+        if (!immediate)
+            _ = EnsureVisiblePdfPagesRenderedAsync(forceReRender: false);
+    }
+
     private async System.Threading.Tasks.Task ShowPdfPageAsync(int pageIndex, bool resetScroll = true)
     {
         if (!_docReader.IsLoaded || _docReader.Kind != ReaderDocKind.Pdf) return;
-        pageIndex = Math.Clamp(pageIndex, 0, Math.Max(0, _docReader.PageCount - 1));
-        _readerPageIndex = pageIndex;
-        ReaderPageText.Text = $"{pageIndex + 1} / {_docReader.PageCount}";
-        ReaderPdfOverlay.Children.Clear();
-        UpdateCurrentRecentPage(pageIndex);
-
-        double prevH = ReaderPdfScroll.HorizontalOffset;
-        double prevV = ReaderPdfScroll.VerticalOffset;
-
-        double dispW = _readerBaseFitWidth * _readerZoom;
-        var dpi = VisualTreeHelper.GetDpi(this);
-        // Exact 1:1 physical pixel rendering via Chromium PDFium (FPDF_LCD_TEXT ClearType) — zero resampling blur!
-        int exactPhysW = (int)Math.Clamp(Math.Round(dispW * dpi.DpiScaleX), 320, 6400);
-
-        _currentPdfPage = await _docReader.RenderPdfPageAsync(pageIndex, exactPhysW, dpi.DpiScaleX, dpi.DpiScaleY);
-        if (_currentPdfPage?.PageImage == null) return;
-
-        // NearestNeighbor at exact 1:1 physical pixel size prevents WPF from blurring LCD ClearType RGB subpixels!
-        RenderOptions.SetBitmapScalingMode(ReaderPdfImage, BitmapScalingMode.NearestNeighbor);
-        ReaderPdfImage.Source = _currentPdfPage.PageImage;
-        double exactDipW = _currentPdfPage.PageImage.PixelWidth / dpi.DpiScaleX;
-        double exactDipH = _currentPdfPage.PageImage.PixelHeight / dpi.DpiScaleY;
-        ReaderPdfImage.Width = exactDipW;
-        ReaderPdfImage.Height = exactDipH;
-        ReaderPdfAnnotLayer.Width = exactDipW;
-        ReaderPdfAnnotLayer.Height = exactDipH;
-        ReaderPdfOverlay.Width = exactDipW;
-        ReaderPdfOverlay.Height = exactDipH;
-
-        ReaderTextViewer.Text = _currentPdfPage.PlainText;
-        ApplyReaderViewMode();
+        if (_pdfPageSlots.Count != _docReader.PageCount)
+        {
+            await BuildContinuousPdfSlotsAsync(pageIndex);
+            return;
+        }
         if (resetScroll)
+            ScrollToPdfPage(pageIndex, immediate: true);
+        await EnsureVisiblePdfPagesRenderedAsync(forceReRender: !resetScroll);
+    }
+
+    private void ReaderPdfScroll_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (_suppressScrollSync || _pdfPageSlots.Count == 0 || ReaderPdfScroll.Visibility != Visibility.Visible) return;
+
+        // Track which page covers the upper-middle of the viewport -> live page number update as user scrolls!
+        double probeY = ReaderPdfScroll.VerticalOffset + Math.Min(ReaderPdfScroll.ViewportHeight * 0.35, 220);
+        int activePage = 0;
+        for (int i = 0; i < _pdfPageSlots.Count; i++)
         {
-            ReaderPdfScroll.ScrollToTop();
+            var s = _pdfPageSlots[i];
+            if (probeY >= s.TopY - PdfPageGap * 0.5)
+                activePage = i;
+            else
+                break;
         }
-        else
+        if (activePage != _readerPageIndex)
         {
-            ReaderPdfScroll.ScrollToHorizontalOffset(prevH);
-            ReaderPdfScroll.ScrollToVerticalOffset(prevV);
+            _readerPageIndex = activePage;
+            ReaderPageText.Text = $"{_readerPageIndex + 1} / {_docReader.PageCount}";
+            UpdateCurrentRecentPage(_readerPageIndex);
+            var txt = _docReader.GetPagePlainText(_readerPageIndex);
+            if (!string.IsNullOrEmpty(txt)) ReaderTextViewer.Text = txt;
         }
-        RenderCurrentPageAnnotations();
-        DrawCurrentPageSearchHighlights();
+
+        _ = EnsureVisiblePdfPagesRenderedAsync(forceReRender: false);
+    }
+
+    private async System.Threading.Tasks.Task EnsureVisiblePdfPagesRenderedAsync(bool forceReRender)
+    {
+        if (_pdfPageSlots.Count == 0 || !_docReader.IsLoaded || _docReader.Kind != ReaderDocKind.Pdf) return;
+        int session = _pdfDocSessionId;
+
+        double viewTop = ReaderPdfScroll.VerticalOffset;
+        double viewBot = viewTop + Math.Max(400, ReaderPdfScroll.ViewportHeight);
+        var dpi = VisualTreeHelper.GetDpi(this);
+        double dispW = _readerBaseFitWidth * _readerZoom;
+        int targetPhysW = (int)Math.Clamp(Math.Round(dispW * dpi.DpiScaleX), 320, 6400);
+
+        // Determine visible page range + 1 buffer page above & below
+        int firstVis = _pdfPageSlots.Count - 1;
+        int lastVis = 0;
+        for (int i = 0; i < _pdfPageSlots.Count; i++)
+        {
+            var s = _pdfPageSlots[i];
+            double sBot = s.TopY + s.DipHeight;
+            if (sBot >= viewTop - 200 && s.TopY <= viewBot + 200)
+            {
+                if (i < firstVis) firstVis = i;
+                if (i > lastVis) lastVis = i;
+            }
+        }
+        if (firstVis > lastVis)
+        {
+            firstVis = Math.Clamp(_readerPageIndex, 0, _pdfPageSlots.Count - 1);
+            lastVis = firstVis;
+        }
+        int renderStart = Math.Max(0, firstVis - 1);
+        int renderEnd = Math.Min(_pdfPageSlots.Count - 1, lastVis + 1);
+
+        // Release bitmaps of far-away pages (>5 pages from viewport) to keep memory super lean!
+        for (int i = 0; i < _pdfPageSlots.Count; i++)
+        {
+            if (i < renderStart - 4 || i > renderEnd + 4)
+            {
+                var far = _pdfPageSlots[i];
+                if (far.PageImage.Source != null)
+                {
+                    far.PageImage.Source = null;
+                    far.RenderedPhysW = 0;
+                }
+            }
+        }
+
+        // Render visible pages (current page first!) via Chromium PDFium 1:1 ClearType
+        var renderOrder = Enumerable.Range(renderStart, renderEnd - renderStart + 1)
+            .OrderBy(i => Math.Abs(i - _readerPageIndex))
+            .ToList();
+
+        foreach (int idx in renderOrder)
+        {
+            if (session != _pdfDocSessionId) return;
+            var slot = _pdfPageSlots[idx];
+            if (slot.IsRendering) continue;
+            if (!forceReRender && slot.PageImage.Source != null && Math.Abs(slot.RenderedPhysW - targetPhysW) <= 2)
+                continue;
+
+            slot.IsRendering = true;
+            try
+            {
+                var rendered = await _docReader.RenderPdfPageAsync(idx, targetPhysW, dpi.DpiScaleX, dpi.DpiScaleY);
+                if (session != _pdfDocSessionId || rendered?.PageImage == null) return;
+
+                slot.Rendered = rendered;
+                slot.RenderedPhysW = targetPhysW;
+                slot.AspectRatio = rendered.AspectRatio;
+
+                double exactDipW = rendered.PageImage.PixelWidth / dpi.DpiScaleX;
+                double exactDipH = rendered.PageImage.PixelHeight / dpi.DpiScaleY;
+                slot.DipWidth = exactDipW;
+                slot.DipHeight = exactDipH;
+
+                RenderOptions.SetBitmapScalingMode(slot.PageImage, BitmapScalingMode.NearestNeighbor);
+                slot.PageImage.Source = rendered.PageImage;
+                slot.PageImage.Width = exactDipW;
+                slot.PageImage.Height = exactDipH;
+                slot.AnnotCanvas.Width = exactDipW;
+                slot.AnnotCanvas.Height = exactDipH;
+                slot.OverlayCanvas.Width = exactDipW;
+                slot.OverlayCanvas.Height = exactDipH;
+
+                UpdateSlotLayoutPositions();
+                RenderSlotAnnotations(slot);
+                DrawSlotSearchHighlights(slot);
+
+                if (idx == _readerPageIndex)
+                    ReaderTextViewer.Text = rendered.PlainText;
+            }
+            finally
+            {
+                slot.IsRendering = false;
+            }
+        }
     }
 
     /// <summary>
-    /// Smoothly zooms the PDF anchored directly at the mouse cursor (or viewport center for +/- buttons),
+    /// Smoothly zooms ALL continuous PDF pages anchored directly at the mouse cursor (or viewport center for +/- buttons),
     /// keeping the exact word under the pointer rock-steady just like Zhiyun & Edge!
     /// </summary>
     private void ZoomPdfAroundPoint(double newZoom, System.Windows.Point? mouseInScrollViewport)
     {
-        if (_currentPdfPage == null) return;
+        if (_pdfPageSlots.Count == 0) return;
         newZoom = Math.Clamp(newZoom, 0.4, 4.0);
         if (Math.Abs(newZoom - _readerZoom) < 0.001) return;
-
-        double oldW = Math.Max(1, ReaderPdfImage.Width);
-        double oldH = Math.Max(1, ReaderPdfImage.Height);
 
         System.Windows.Point anchorView = mouseInScrollViewport
             ?? new System.Windows.Point(ReaderPdfScroll.ViewportWidth * 0.5, ReaderPdfScroll.ViewportHeight * 0.5);
 
-        // Compute normalized point on the PDF image directly beneath the anchor
-        double hostLeftInContent = Math.Max(0, (ReaderPdfScroll.ViewportWidth - 12 - oldW) * 0.5) + 6;
-        double hostTopInContent = 6;
+        // Identify exact page + normalized (normX, normY) directly under the anchor before zooming
         double contentX = ReaderPdfScroll.HorizontalOffset + anchorView.X;
-        double contentY = ReaderPdfScroll.VerticalOffset + anchorView.Y;
-        double normX = Math.Clamp((contentX - hostLeftInContent) / oldW, 0.0, 1.0);
-        double normY = Math.Clamp((contentY - hostTopInContent) / oldH, 0.0, 1.0);
+        double contentY = ReaderPdfScroll.VerticalOffset + anchorView.Y - 6;
+
+        int anchorSlotIdx = 0;
+        for (int i = 0; i < _pdfPageSlots.Count; i++)
+        {
+            if (contentY >= _pdfPageSlots[i].TopY - PdfPageGap * 0.5)
+                anchorSlotIdx = i;
+            else
+                break;
+        }
+        var anchorSlot = _pdfPageSlots[anchorSlotIdx];
+        double oldW = Math.Max(1, anchorSlot.DipWidth);
+        double oldH = Math.Max(1, anchorSlot.DipHeight);
+        double oldHostLeft = Math.Max(0, (ReaderPdfScroll.ViewportWidth - 12 - oldW) * 0.5) + 6;
+        double normX = Math.Clamp((contentX - oldHostLeft) / oldW, 0.0, 1.0);
+        double normY = Math.Clamp((contentY - anchorSlot.TopY) / oldH, 0.0, 1.0);
 
         _readerZoom = newZoom;
         double newW = _readerBaseFitWidth * _readerZoom;
-        double newH = newW / Math.Max(0.25, _currentPdfPage.AspectRatio);
+        double curY = 0;
+        foreach (var s in _pdfPageSlots)
+        {
+            double newH = newW / Math.Max(0.25, s.AspectRatio);
+            s.DipWidth = newW;
+            s.DipHeight = newH;
+            s.TopY = curY;
+            curY += newH + PdfPageGap;
 
-        // Temporary smooth scaling during active zoom until Chromium PDFium crisp 1:1 re-render settles (100ms)
-        RenderOptions.SetBitmapScalingMode(ReaderPdfImage, BitmapScalingMode.HighQuality);
-        ReaderPdfImage.Width = newW;
-        ReaderPdfImage.Height = newH;
-        ReaderPdfAnnotLayer.Width = newW;
-        ReaderPdfAnnotLayer.Height = newH;
-        ReaderPdfOverlay.Width = newW;
-        ReaderPdfOverlay.Height = newH;
-        ReaderPdfOverlay.Children.Clear();
-        RenderCurrentPageAnnotations();
+            RenderOptions.SetBitmapScalingMode(s.PageImage, BitmapScalingMode.HighQuality);
+            s.PageImage.Width = newW;
+            s.PageImage.Height = newH;
+            s.AnnotCanvas.Width = newW;
+            s.AnnotCanvas.Height = newH;
+            s.OverlayCanvas.Width = newW;
+            s.OverlayCanvas.Height = newH;
+            s.OverlayCanvas.Children.Clear();
+            if (s.PageImage.Source != null)
+            {
+                RenderSlotAnnotations(s);
+                DrawSlotSearchHighlights(s);
+            }
+        }
         ReaderZoomText.Text = $"{(int)Math.Round(_readerZoom * 100)}%";
 
+        _suppressScrollSync = true;
         ReaderPdfScroll.UpdateLayout();
         double newHostLeft = Math.Max(0, (ReaderPdfScroll.ViewportWidth - 12 - newW) * 0.5) + 6;
         double targetH = Math.Max(0, newHostLeft + normX * newW - anchorView.X);
-        double targetV = Math.Max(0, hostTopInContent + normY * newH - anchorView.Y);
+        double targetV = Math.Max(0, 6 + anchorSlot.TopY + normY * anchorSlot.DipHeight - anchorView.Y);
         ReaderPdfScroll.ScrollToHorizontalOffset(targetH);
         ReaderPdfScroll.ScrollToVerticalOffset(targetV);
+        _suppressScrollSync = false;
 
         if (_pdfZoomDebounce == null)
         {
-            _pdfZoomDebounce = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+            _pdfZoomDebounce = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(110) };
             _pdfZoomDebounce.Tick += async (_, _) =>
             {
                 _pdfZoomDebounce.Stop();
-                await ShowPdfPageAsync(_readerPageIndex, resetScroll: false);
+                await EnsureVisiblePdfPagesRenderedAsync(forceReRender: true);
             };
         }
         _pdfZoomDebounce.Stop();
@@ -1761,7 +2018,7 @@ public partial class MainWindow : Window
 
     private void ReaderPdfScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
-        if (Keyboard.Modifiers == ModifierKeys.Control && _currentPdfPage != null)
+        if (Keyboard.Modifiers == ModifierKeys.Control && _pdfPageSlots.Count > 0)
         {
             e.Handled = true;
             double factor = e.Delta > 0 ? 1.12 : (1.0 / 1.12);
@@ -1772,12 +2029,31 @@ public partial class MainWindow : Window
 
     private async void BtnReaderFitWidth_Click(object sender, RoutedEventArgs e)
     {
-        if (_docReader.Kind != ReaderDocKind.Pdf) return;
+        if (_docReader.Kind != ReaderDocKind.Pdf || _pdfPageSlots.Count == 0) return;
         ReaderPdfScroll.UpdateLayout();
-        _readerBaseFitWidth = Math.Max(680, ReaderPdfScroll.ActualWidth - 40);
+        _readerBaseFitWidth = Math.Max(680, ReaderPdfScroll.ActualWidth - 36);
         _readerZoom = 1.0;
         ReaderZoomText.Text = "100%";
-        await ShowPdfPageAsync(_readerPageIndex, resetScroll: false);
+
+        double newW = _readerBaseFitWidth;
+        double curY = 0;
+        foreach (var s in _pdfPageSlots)
+        {
+            double newH = newW / Math.Max(0.25, s.AspectRatio);
+            s.DipWidth = newW;
+            s.DipHeight = newH;
+            s.TopY = curY;
+            curY += newH + PdfPageGap;
+            s.PageImage.Width = newW;
+            s.PageImage.Height = newH;
+            s.AnnotCanvas.Width = newW;
+            s.AnnotCanvas.Height = newH;
+            s.OverlayCanvas.Width = newW;
+            s.OverlayCanvas.Height = newH;
+        }
+        ReaderPdfScroll.UpdateLayout();
+        ScrollToPdfPage(_readerPageIndex, immediate: true);
+        await EnsureVisiblePdfPagesRenderedAsync(forceReRender: true);
     }
 
     private void SyncReaderBottomVisibility()
@@ -1811,6 +2087,8 @@ public partial class MainWindow : Window
             _ = RefreshPageThumbnailsAsync();
         else if (readMode || annotMode)
             RenderCurrentPageAnnotations();
+        else if (textMode && isPdf)
+            ReaderTextViewer.Text = _docReader.GetPagePlainText(_readerPageIndex);
     }
 
     private void ReaderViewMode_Changed(object sender, RoutedEventArgs e)
@@ -1819,14 +2097,14 @@ public partial class MainWindow : Window
         ApplyReaderViewMode();
     }
 
-    private async void BtnReaderPrevPage_Click(object sender, RoutedEventArgs e)
+    private void BtnReaderPrevPage_Click(object sender, RoutedEventArgs e)
     {
-        if (_readerPageIndex > 0) await ShowPdfPageAsync(_readerPageIndex - 1);
+        if (_readerPageIndex > 0) ScrollToPdfPage(_readerPageIndex - 1);
     }
 
-    private async void BtnReaderNextPage_Click(object sender, RoutedEventArgs e)
+    private void BtnReaderNextPage_Click(object sender, RoutedEventArgs e)
     {
-        if (_readerPageIndex + 1 < _docReader.PageCount) await ShowPdfPageAsync(_readerPageIndex + 1);
+        if (_readerPageIndex + 1 < _docReader.PageCount) ScrollToPdfPage(_readerPageIndex + 1);
     }
 
     private void BtnReaderZoomIn_Click(object sender, RoutedEventArgs e)
@@ -1841,33 +2119,32 @@ public partial class MainWindow : Window
 
     private async void BtnReaderTranslatePage_Click(object sender, RoutedEventArgs e)
     {
-        if (_currentPdfPage == null || string.IsNullOrWhiteSpace(_currentPdfPage.PlainText)) return;
+        if (!_docReader.IsLoaded) return;
+        var plain = _docReader.Kind == ReaderDocKind.Pdf
+            ? _docReader.GetPagePlainText(_readerPageIndex)
+            : _docReader.FullPlainText;
+        if (string.IsNullOrWhiteSpace(plain)) return;
         var text = ChkReaderMergeLines.IsChecked == true
-            ? DocumentReaderService.CleanAcademicLineBreaks(_currentPdfPage.PlainText)
-            : _currentPdfPage.PlainText;
+            ? DocumentReaderService.CleanAcademicLineBreaks(plain)
+            : plain;
         await TranslateReaderSelectionAsync(text);
     }
 
-    // PDF Smart Zhiyun-Style Interaction:
-    // - Drag on BLANK space (or Space+Drag / Middle-Drag / dark margin) -> Smooth Hand-Pan!
-    // - Drag starting ON TEXT -> Highlight & Select -> Instant Right-Pane Translation!
-    private bool IsOverPdfText(System.Windows.Point overlayPt)
+    // PDF Smart Zhiyun-Style Per-Page Interaction (Column-Locked Flowing Selection + Continuous Hand-Pan!)
+    private List<PdfWordBox> GetSlotWords(PdfPageSlot slot)
     {
-        if (_currentPdfPage == null || _currentPdfPage.Words.Count == 0) return false;
-        double w = Math.Max(1, ReaderPdfOverlay.Width);
-        double h = Math.Max(1, ReaderPdfOverlay.Height);
-        double nx = overlayPt.X / w;
-        double ny = overlayPt.Y / h;
+        if (slot.Rendered?.Words != null && slot.Rendered.Words.Count > 0)
+            return slot.Rendered.Words;
+        return _docReader.GetPageWords(slot.PageIndex);
+    }
 
-        const double padX = 0.008;
-        const double padY = 0.006;
-        foreach (var wb in _currentPdfPage.Words)
-        {
-            var r = wb.NormRect;
-            if (nx >= r.Left - padX && nx <= r.Right + padX && ny >= r.Top - padY && ny <= r.Bottom + padY)
-                return true;
-        }
-        return false;
+    private bool IsOverSlotText(PdfPageSlot slot, System.Windows.Point overlayPt)
+    {
+        var words = GetSlotWords(slot);
+        if (words.Count == 0) return false;
+        double nx = Math.Clamp(overlayPt.X / Math.Max(1, slot.OverlayCanvas.Width), 0, 1);
+        double ny = Math.Clamp(overlayPt.Y / Math.Max(1, slot.OverlayCanvas.Height), 0, 1);
+        return DocumentReaderService.FindNearestWordIndex(words, nx, ny, requireDirectHit: true) >= 0;
     }
 
     private void BeginPdfPan(System.Windows.Point scrollPt)
@@ -1877,7 +2154,6 @@ public partial class MainWindow : Window
         _pdfPanStartPt = scrollPt;
         _pdfPanStartH = ReaderPdfScroll.HorizontalOffset;
         _pdfPanStartV = ReaderPdfScroll.VerticalOffset;
-        ReaderPdfHost.Cursor = System.Windows.Input.Cursors.SizeAll;
         ReaderPdfScroll.Cursor = System.Windows.Input.Cursors.SizeAll;
         ReaderPdfScroll.CaptureMouse();
     }
@@ -1905,17 +2181,15 @@ public partial class MainWindow : Window
 
     private void ReaderPdfScroll_MouseDown(object sender, MouseButtonEventArgs e)
     {
-        // Never hijack clicks on the horizontal/vertical ScrollBar thumb or track!
         if (IsInsideScrollBar(e.OriginalSource as DependencyObject)) return;
-        // Clicking margin outside the PDF page -> start hand-pan immediately!
-        if (_currentPdfPage == null || _pdfDragging || _pdfPanning) return;
+        if (_pdfPageSlots.Count == 0 || _pdfDragging || _pdfPanning) return;
         BeginPdfPan(e.GetPosition(ReaderPdfScroll));
         e.Handled = true;
     }
 
     private void ReaderPdfScroll_PreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.ChangedButton == MouseButton.Middle && _currentPdfPage != null)
+        if (e.ChangedButton == MouseButton.Middle && _pdfPageSlots.Count > 0)
         {
             BeginPdfPan(e.GetPosition(ReaderPdfScroll));
             e.Handled = true;
@@ -1939,27 +2213,29 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void ReaderPdfHost_MouseDown(object sender, MouseButtonEventArgs e)
+    private async void PdfSlot_MouseDown(PdfPageSlot slot, MouseButtonEventArgs e)
     {
-        if (_currentPdfPage == null) return;
-        var pt = e.GetPosition(ReaderPdfOverlay);
+        _readerPageIndex = slot.PageIndex;
+        ReaderPageText.Text = $"{slot.PageIndex + 1} / {_docReader.PageCount}";
+        var pt = e.GetPosition(slot.OverlayCanvas);
 
         // In "注释" mode, route mouse down to active annotation tool (Space+Drag still pans!)
-        if (HandleAnnotMouseDown(pt))
+        if (HandleAnnotMouseDown(slot, pt))
         {
             e.Handled = true;
             return;
         }
 
-        double w = Math.Max(1, ReaderPdfOverlay.Width);
-        double h = Math.Max(1, ReaderPdfOverlay.Height);
+        var words = GetSlotWords(slot);
+        double w = Math.Max(1, slot.OverlayCanvas.Width);
+        double h = Math.Max(1, slot.OverlayCanvas.Height);
         double nx = Math.Clamp(pt.X / w, 0, 1);
         double ny = Math.Clamp(pt.Y / h, 0, 1);
         int hitIdx = Keyboard.IsKeyDown(Key.Space)
             ? -1
-            : DocumentReaderService.FindNearestWordIndex(_currentPdfPage.Words, nx, ny, requireDirectHit: true);
+            : DocumentReaderService.FindNearestWordIndex(words, nx, ny, requireDirectHit: true);
 
-        // Blank area or Space held -> Zhiyun-style hand-pan drag!
+        // Blank area or Space held -> Zhiyun-style continuous hand-pan drag!
         if (hitIdx < 0)
         {
             BeginPdfPan(e.GetPosition(ReaderPdfScroll));
@@ -1967,12 +2243,14 @@ public partial class MainWindow : Window
             return;
         }
 
+        ClearAllPdfOverlays();
+
         // Double-click a word -> instant word highlight, translate & rich dictionary lookup!
         if (e.ClickCount == 2)
         {
             _pdfDragging = false;
-            var wordObj = _currentPdfPage.Words[hitIdx];
-            RenderPdfLinearHighlights(new List<PdfWordBox> { wordObj });
+            var wordObj = words[hitIdx];
+            RenderSlotLinearHighlights(slot, new List<PdfWordBox> { wordObj });
             var cleanWord = Regex.Replace(wordObj.Text, @"^[^A-Za-z0-9]+|[^A-Za-z0-9\-']+$", "");
             if (!string.IsNullOrWhiteSpace(cleanWord))
             {
@@ -1983,83 +2261,83 @@ public partial class MainWindow : Window
             return;
         }
 
-        // Start Zhiyun-style flowing linear text selection (NO rectangular drag box!)
+        // Start Zhiyun-style column-locked flowing linear text selection!
         _pdfDragging = true;
+        _pdfSelectSlot = slot;
         _pdfDragStart = pt;
         _pdfSelectStartWordIdx = hitIdx;
         _pdfSelectEndWordIdx = hitIdx;
-        RenderPdfLinearHighlights(new List<PdfWordBox> { _currentPdfPage.Words[hitIdx] });
-        ReaderPdfHost.CaptureMouse();
+        _pdfSelectStartBlockId = words[hitIdx].BlockId;
+        RenderSlotLinearHighlights(slot, new List<PdfWordBox> { words[hitIdx] });
+        slot.HostGrid.CaptureMouse();
         e.Handled = true;
     }
 
-    private void ReaderPdfHost_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    private void PdfSlot_MouseMove(PdfPageSlot slot, System.Windows.Input.MouseEventArgs e)
     {
-        if (_pdfPanning || _currentPdfPage == null) return;
+        if (_pdfPanning) return;
 
-        var cur = e.GetPosition(ReaderPdfOverlay);
-        if (HandleAnnotMouseMove(cur)) return;
+        var cur = e.GetPosition(slot.OverlayCanvas);
+        if (HandleAnnotMouseMove(slot, cur)) return;
 
-        if (!_pdfDragging)
+        if (!_pdfDragging || _pdfSelectSlot != slot)
         {
-            // Dynamic cursor feedback: I-Beam on text, Hand on blank space!
-            ReaderPdfHost.Cursor = (!Keyboard.IsKeyDown(Key.Space) && IsOverPdfText(cur))
+            slot.HostGrid.Cursor = (!Keyboard.IsKeyDown(Key.Space) && IsOverSlotText(slot, cur))
                 ? System.Windows.Input.Cursors.IBeam
                 : System.Windows.Input.Cursors.Hand;
             return;
         }
 
         if (_pdfSelectStartWordIdx < 0) return;
-        double w = Math.Max(1, ReaderPdfOverlay.Width);
-        double h = Math.Max(1, ReaderPdfOverlay.Height);
+        var words = GetSlotWords(slot);
+        double w = Math.Max(1, slot.OverlayCanvas.Width);
+        double h = Math.Max(1, slot.OverlayCanvas.Height);
         double nx = Math.Clamp(cur.X / w, 0, 1);
         double ny = Math.Clamp(cur.Y / h, 0, 1);
 
-        int endIdx = DocumentReaderService.FindNearestWordIndex(_currentPdfPage.Words, nx, ny, requireDirectHit: false);
+        int endIdx = DocumentReaderService.FindNearestWordIndex(words, nx, ny, requireDirectHit: false, preferredBlockId: _pdfSelectStartBlockId);
         if (endIdx < 0 || endIdx == _pdfSelectEndWordIdx) return;
 
         _pdfSelectEndWordIdx = endIdx;
-        var (_, matched) = DocumentReaderService.ExtractLinearSelection(_currentPdfPage.Words, _pdfSelectStartWordIdx, _pdfSelectEndWordIdx, mergeLineBreaks: false);
-        RenderPdfLinearHighlights(matched);
+        var (_, matched) = DocumentReaderService.ExtractLinearSelection(words, _pdfSelectStartWordIdx, _pdfSelectEndWordIdx, mergeLineBreaks: false);
+        RenderSlotLinearHighlights(slot, matched);
     }
 
-    private async void ReaderPdfHost_MouseUp(object sender, MouseButtonEventArgs e)
+    private async void PdfSlot_MouseUp(PdfPageSlot slot, MouseButtonEventArgs e)
     {
         if (_annotDrawing)
         {
-            HandleAnnotMouseUp(e.GetPosition(ReaderPdfOverlay));
+            HandleAnnotMouseUp(slot, e.GetPosition(slot.OverlayCanvas));
             return;
         }
-        if (!_pdfDragging || _currentPdfPage == null) return;
+        if (!_pdfDragging || _pdfSelectSlot != slot) return;
         _pdfDragging = false;
-        if (ReaderPdfHost.IsMouseCaptured) ReaderPdfHost.ReleaseMouseCapture();
+        if (slot.HostGrid.IsMouseCaptured) slot.HostGrid.ReleaseMouseCapture();
 
-        var cur = e.GetPosition(ReaderPdfOverlay);
+        var cur = e.GetPosition(slot.OverlayCanvas);
         double moved = Math.Sqrt((cur.X - _pdfDragStart.X) * (cur.X - _pdfDragStart.X) + (cur.Y - _pdfDragStart.Y) * (cur.Y - _pdfDragStart.Y));
         if (moved < 3 && _pdfSelectStartWordIdx == _pdfSelectEndWordIdx)
         {
-            // Plain single click clears selection highlight cleanly
-            ReaderPdfOverlay.Children.Clear();
+            slot.OverlayCanvas.Children.Clear();
             return;
         }
 
         if (_pdfSelectStartWordIdx < 0 || _pdfSelectEndWordIdx < 0) return;
-
+        var words = GetSlotWords(slot);
         bool mergeLines = ChkReaderMergeLines.IsChecked == true;
-        var (text, matched) = DocumentReaderService.ExtractLinearSelection(_currentPdfPage.Words, _pdfSelectStartWordIdx, _pdfSelectEndWordIdx, mergeLines);
-        RenderPdfLinearHighlights(matched);
+        var (text, matched) = DocumentReaderService.ExtractLinearSelection(words, _pdfSelectStartWordIdx, _pdfSelectEndWordIdx, mergeLines);
+        RenderSlotLinearHighlights(slot, matched);
         if (!string.IsNullOrWhiteSpace(text))
             await TranslateReaderSelectionAsync(text);
     }
 
-    private void RenderPdfLinearHighlights(List<PdfWordBox> matched)
+    private static void RenderSlotLinearHighlights(PdfPageSlot slot, List<PdfWordBox> matched)
     {
-        ReaderPdfOverlay.Children.Clear();
+        slot.OverlayCanvas.Children.Clear();
         if (matched.Count == 0) return;
 
-        double w = ReaderPdfOverlay.Width;
-        double h = ReaderPdfOverlay.Height;
-        // Authentic Zhiyun / Edge continuous line-merged translucent blue text selection strips!
+        double w = slot.OverlayCanvas.Width;
+        double h = slot.OverlayCanvas.Height;
         var stripBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(78, 22, 119, 255));
         var strips = DocumentReaderService.MergeWordsIntoLineRects(matched);
 
@@ -2075,7 +2353,7 @@ public partial class MainWindow : Window
             };
             Canvas.SetLeft(r, Math.Max(0, sr.X * w - 1));
             Canvas.SetTop(r, Math.Max(0, sr.Y * h - 1));
-            ReaderPdfOverlay.Children.Add(r);
+            slot.OverlayCanvas.Children.Add(r);
         }
     }
 
