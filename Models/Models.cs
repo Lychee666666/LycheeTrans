@@ -160,6 +160,39 @@ public class VocabItem
     public DateTime LastSeenAt { get; set; } = DateTime.Now;
 }
 
+public enum HotkeyState
+{
+    Registered,
+    Disabled,
+    Conflict,
+    Duplicate,
+    InvalidFormat
+}
+
+public class HotkeySlotResult
+{
+    public string SlotKey { get; set; } = "";
+    public string Label { get; set; } = "";
+    public string Hotkey { get; set; } = "";
+    public HotkeyState State { get; set; }
+    public int Win32Error { get; set; }
+    public string Message { get; set; } = "";
+}
+
+public class HotkeyRegistrationReport
+{
+    public HotkeySlotResult Screenshot { get; set; } = new();
+    public HotkeySlotResult ToolbarCapture { get; set; } = new();
+    public HotkeySlotResult Selection { get; set; } = new();
+    public HotkeySlotResult MainWindow { get; set; } = new();
+    public string Summary { get; set; } = "";
+    public bool AllSucceeded =>
+        Screenshot.State is HotkeyState.Registered or HotkeyState.Disabled &&
+        ToolbarCapture.State is HotkeyState.Registered or HotkeyState.Disabled &&
+        Selection.State is HotkeyState.Registered or HotkeyState.Disabled &&
+        MainWindow.State is HotkeyState.Registered or HotkeyState.Disabled;
+}
+
 public class TranslationResult
 {
     public string OriginalText { get; set; } = "";

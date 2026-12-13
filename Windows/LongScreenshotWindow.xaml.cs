@@ -16,6 +16,8 @@ public partial class LongScreenshotWindow : Window
     private readonly DispatcherTimer _timer;
     private readonly List<(Bitmap Frame, int OverlapPx)> _stitchedFrames = new();
     private bool _autoScrolling = true;
+    private bool _tickBusy;
+    private bool _closed;
     private int _unchangedTicks;
     private const int MaxFrames = 25;
 
@@ -24,7 +26,13 @@ public partial class LongScreenshotWindow : Window
     public LongScreenshotWindow(Rectangle capturePixelRect, double barLeft, double barTop)
     {
         InitializeComponent();
-        _capturePixelRect = capturePixelRect;
+        var vs = System.Windows.Forms.SystemInformation.VirtualScreen;
+        int x = Math.Clamp(capturePixelRect.X, vs.Left, vs.Right - 16);
+        int y = Math.Clamp(capturePixelRect.Y, vs.Top, vs.Bottom - 16);
+        int w = Math.Clamp(capturePixelRect.Width, 16, vs.Right - x);
+        int h = Math.Clamp(capturePixelRect.Height, 16, vs.Bottom - y);
+        _capturePixelRect = new Rectangle(x, y, w, h);
+
         Left = Math.Max(20, barLeft);
         Top = Math.Max(10, barTop);
 
@@ -33,7 +41,7 @@ public partial class LongScreenshotWindow : Window
         _stitchedFrames.Add((first, 0));
         UpdateStatus();
 
-        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(420) };
+        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(480) };
         _timer.Tick += Timer_Tick;
         _timer.Start();
     }
@@ -46,41 +54,51 @@ public partial class LongScreenshotWindow : Window
         return bmp;
     }
 
-    private void Timer_Tick(object? sender, EventArgs e)
+    private async void Timer_Tick(object? sender, EventArgs e)
     {
-        if (_stitchedFrames.Count >= MaxFrames)
+        if (_tickBusy || _closed) return;
+        _tickBusy = true;
+        try
         {
-            Finish();
-            return;
-        }
-
-        if (_autoScrolling)
-        {
-            int cx = _capturePixelRect.Left + _capturePixelRect.Width / 2;
-            int cy = _capturePixelRect.Top + _capturePixelRect.Height / 2;
-            NativeMethods.ScrollWheelDownAt(cx, cy, 4);
-        }
-
-        // Capture after scroll settles
-        var next = CaptureRegion();
-        var prev = _stitchedFrames[^1].Frame;
-
-        int overlap = FindVerticalOverlap(prev, next);
-        if (overlap >= next.Height - 4)
-        {
-            // Virtually identical -> reached bottom or user hasn't scrolled
-            next.Dispose();
-            _unchangedTicks++;
-            if (_autoScrolling && _unchangedTicks >= 3)
+            if (_stitchedFrames.Count >= MaxFrames)
             {
                 Finish();
+                return;
             }
-            return;
-        }
 
-        _unchangedTicks = 0;
-        _stitchedFrames.Add((next, overlap));
-        UpdateStatus();
+            if (_autoScrolling)
+            {
+                int cx = _capturePixelRect.Left + _capturePixelRect.Width / 2;
+                int cy = _capturePixelRect.Top + _capturePixelRect.Height / 2;
+                NativeMethods.ScrollWheelDownAt(cx, cy, 4);
+                // Wait for target window/browser smooth scroll and repaint to settle before capturing!
+                await System.Threading.Tasks.Task.Delay(280);
+                if (_closed) return;
+            }
+
+            var next = CaptureRegion();
+            var prev = _stitchedFrames[^1].Frame;
+
+            int overlap = FindVerticalOverlap(prev, next);
+            if (overlap >= next.Height - 4)
+            {
+                next.Dispose();
+                _unchangedTicks++;
+                if (_autoScrolling && _unchangedTicks >= 3)
+                {
+                    Finish();
+                }
+                return;
+            }
+
+            _unchangedTicks = 0;
+            _stitchedFrames.Add((next, overlap));
+            UpdateStatus();
+        }
+        finally
+        {
+            _tickBusy = false;
+        }
     }
 
     private void UpdateStatus()
@@ -193,6 +211,8 @@ public partial class LongScreenshotWindow : Window
 
     private void Finish()
     {
+        if (_closed) return;
+        _closed = true;
         _timer.Stop();
         var stitched = BuildStitchedBitmap();
         CleanupFrames();
@@ -216,13 +236,18 @@ public partial class LongScreenshotWindow : Window
 
     private void BtnCancel_Click(object sender, RoutedEventArgs e)
     {
+        if (_closed) return;
+        _closed = true;
         _timer.Stop();
         CleanupFrames();
         Close();
         Completed?.Invoke(null);
     }
 
-    private void Border_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) => DragMove();
+    private void Border_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        try { DragMove(); } catch { }
+    }
 
     private void Window_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {

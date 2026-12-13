@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Threading;
 using System.Windows;
 using System.Windows.Forms;
 using System.Windows.Media.Imaging;
@@ -10,6 +11,37 @@ namespace SnapTrans.Helpers;
 
 public static class BitmapHelper
 {
+    /// <summary>
+    /// Tracks the last text written to clipboard by LycheeTrans itself,
+    /// so Clipboard Monitor never pops up a duplicate translation for our own copies.
+    /// </summary>
+    public static string LastInternalClipboardText { get; private set; } = "";
+
+    public static void MarkInternalClipboardText(string text)
+    {
+        LastInternalClipboardText = (text ?? "").Trim();
+    }
+
+    public static bool SafeSetClipboardText(string text, bool markInternal = true)
+    {
+        if (string.IsNullOrEmpty(text)) return false;
+        if (markInternal) LastInternalClipboardText = text.Trim();
+
+        for (int attempt = 0; attempt < 4; attempt++)
+        {
+            try
+            {
+                System.Windows.Clipboard.SetText(text);
+                return true;
+            }
+            catch
+            {
+                Thread.Sleep(25);
+            }
+        }
+        return false;
+    }
+
     public static (Bitmap Bitmap, Rectangle VirtualBounds) CaptureVirtualScreen()
     {
         var bounds = SystemInformation.VirtualScreen;
@@ -45,13 +77,22 @@ public static class BitmapHelper
         return bi;
     }
 
-    public static void CopyBitmapToClipboard(Bitmap bitmap)
+    public static bool CopyBitmapToClipboard(Bitmap bitmap)
     {
-        try
+        var src = ToBitmapSource(bitmap);
+        for (int attempt = 0; attempt < 4; attempt++)
         {
-            System.Windows.Clipboard.SetImage(ToBitmapSource(bitmap));
+            try
+            {
+                System.Windows.Clipboard.SetImage(src);
+                return true;
+            }
+            catch
+            {
+                Thread.Sleep(25);
+            }
         }
-        catch { }
+        return false;
     }
 
     public static string? SaveBitmapWithDialog(Bitmap bitmap)
@@ -59,7 +100,7 @@ public static class BitmapHelper
         var dlg = new Microsoft.Win32.SaveFileDialog
         {
             Filter = "PNG 图片 (*.png)|*.png|JPEG 图片 (*.jpg)|*.jpg",
-            FileName = $"SnapTrans_{DateTime.Now:yyyyMMdd_HHmmss}.png"
+            FileName = $"LycheeTrans_{DateTime.Now:yyyyMMdd_HHmmss}.png"
         };
         if (dlg.ShowDialog() == true)
         {

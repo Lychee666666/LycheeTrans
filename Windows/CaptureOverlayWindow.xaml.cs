@@ -95,6 +95,8 @@ public partial class CaptureOverlayWindow : Window
     private UIElement? _activeElement;
     private Polyline? _activePolyline;
     private System.Windows.Point _drawStartLocal;
+    private Rect _activeMosaicLocalRect;
+    private long _lastMosaicTickMs;
     private int _stepCounter = 1;
 
     public event EventHandler<CaptureCompletedEventArgs>? CaptureCompleted;
@@ -130,13 +132,28 @@ public partial class CaptureOverlayWindow : Window
 
     private void LoadMicDevices()
     {
-        var mics = ScreenRecorderService.ListMicrophoneDevices();
-        CmbMicPrep.ItemsSource = mics;
-        if (mics.Count > 0)
+        // Populate saved mic immediately so overlay opens in <50ms, then refresh full list in background!
+        if (!string.IsNullOrWhiteSpace(_settings.RecordMicDevice))
         {
-            var idx = mics.FindIndex(m => m.Equals(_settings.RecordMicDevice, StringComparison.OrdinalIgnoreCase));
-            CmbMicPrep.SelectedIndex = idx >= 0 ? idx : 0;
+            CmbMicPrep.ItemsSource = new List<string> { _settings.RecordMicDevice };
+            CmbMicPrep.SelectedIndex = 0;
         }
+
+        _ = System.Threading.Tasks.Task.Run(ScreenRecorderService.ListMicrophoneDevices).ContinueWith(t =>
+        {
+            if (t.IsFaulted || t.Result == null) return;
+            var mics = t.Result;
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (!IsLoaded) return;
+                CmbMicPrep.ItemsSource = mics;
+                if (mics.Count > 0)
+                {
+                    var idx = mics.FindIndex(m => m.Equals(_settings.RecordMicDevice, StringComparison.OrdinalIgnoreCase));
+                    CmbMicPrep.SelectedIndex = idx >= 0 ? idx : 0;
+                }
+            });
+        });
     }
 
     private void Mode_Changed(object sender, RoutedEventArgs e)
@@ -385,6 +402,13 @@ public partial class CaptureOverlayWindow : Window
 
         if (_inEditState || _inRecordPrepState)
         {
+            // If user is currently editing an inline TextBox, clicking outside commits it cleanly
+            if (Keyboard.FocusedElement is System.Windows.Controls.TextBox)
+            {
+                Keyboard.ClearFocus();
+                return;
+            }
+
             var mode = HitTestSelection(pt);
             if (mode == SelectionDragMode.None) return;
 
@@ -394,7 +418,8 @@ public partial class CaptureOverlayWindow : Window
             {
                 BeginInlineDraw(new System.Windows.Point(pt.X - _currentRect.X, pt.Y - _currentRect.Y));
             }
-            RootCanvas.CaptureMouse();
+            if (_dragMode != SelectionDragMode.None)
+                RootCanvas.CaptureMouse();
             return;
         }
 
@@ -524,8 +549,13 @@ public partial class CaptureOverlayWindow : Window
 
         if (finishedMode == SelectionDragMode.Drawing)
         {
+            if (_activeElement is System.Windows.Controls.Image mosaicImg && _activeMosaicLocalRect.Width >= 4 && _activeMosaicLocalRect.Height >= 4)
+            {
+                mosaicImg.Source = CreateRealMosaicTile(_activeMosaicLocalRect.X, _activeMosaicLocalRect.Y, _activeMosaicLocalRect.Width, _activeMosaicLocalRect.Height);
+            }
             _activeElement = null;
             _activePolyline = null;
+            _activeMosaicLocalRect = Rect.Empty;
             return;
         }
         if (finishedMode != SelectionDragMode.CreateNew) return;
@@ -646,6 +676,7 @@ public partial class CaptureOverlayWindow : Window
         {
             var badge = new Border
             {
+                Tag = "StepNumber",
                 Width = 26,
                 Height = 26,
                 CornerRadius = new CornerRadius(13),
@@ -683,10 +714,20 @@ public partial class CaptureOverlayWindow : Window
                 Padding = new Thickness(4, 2, 4, 2),
                 CaretBrush = System.Windows.Media.Brushes.White
             };
+            tb.PreviewKeyDown += (_, ke) =>
+            {
+                if (ke.Key == Key.Enter || ke.Key == Key.Escape)
+                {
+                    ke.Handled = true;
+                    if (ke.Key == Key.Escape) tb.Text = "";
+                    Keyboard.ClearFocus();
+                }
+            };
             tb.LostFocus += (_, _) =>
             {
                 tb.BorderThickness = new Thickness(0);
                 tb.Background = System.Windows.Media.Brushes.Transparent;
+                tb.IsHitTestVisible = false;
                 AnnotationCanvas.IsHitTestVisible = false;
                 if (string.IsNullOrWhiteSpace(tb.Text)) AnnotationCanvas.Children.Remove(tb);
             };
@@ -784,7 +825,14 @@ public partial class CaptureOverlayWindow : Window
             Canvas.SetTop(mosaicImg, y);
             mosaicImg.Width = w;
             mosaicImg.Height = h;
-            mosaicImg.Source = CreateRealMosaicTile(x, y, w, h);
+            _activeMosaicLocalRect = new Rect(x, y, w, h);
+
+            long now = Environment.TickCount64;
+            if (now - _lastMosaicTickMs >= 24)
+            {
+                _lastMosaicTickMs = now;
+                mosaicImg.Source = CreateRealMosaicTile(x, y, w, h);
+            }
         }
     }
 
@@ -844,10 +892,16 @@ public partial class CaptureOverlayWindow : Window
 
     private void BtnInlineUndo_Click(object sender, RoutedEventArgs e)
     {
-        if (_annotationHistory.Count > 0)
+        while (_annotationHistory.Count > 0)
         {
             var el = _annotationHistory.Pop();
-            AnnotationCanvas.Children.Remove(el);
+            if (el is Border b && Equals(b.Tag, "StepNumber") && _stepCounter > 1)
+                _stepCounter--;
+            if (AnnotationCanvas.Children.Contains(el))
+            {
+                AnnotationCanvas.Children.Remove(el);
+                break;
+            }
         }
     }
 
@@ -864,6 +918,7 @@ public partial class CaptureOverlayWindow : Window
     private Bitmap BuildFinalSelectionBitmap()
     {
         Keyboard.ClearFocus();
+        AnnotationCanvas.UpdateLayout();
         var localPxRect = new System.Drawing.Rectangle(
             (int)Math.Round(_currentRect.X * _dpiScaleX),
             (int)Math.Round(_currentRect.Y * _dpiScaleY),
@@ -956,6 +1011,8 @@ public partial class CaptureOverlayWindow : Window
     {
         if (string.IsNullOrWhiteSpace(configured)) return false;
         var s = configured.Trim().ToUpperInvariant();
+        if (s is "ENTER" or "RETURN")
+            return pressed == Key.Return || pressed == Key.Enter;
         if (s.Length == 1 && char.IsDigit(s[0]))
             return pressed.ToString() == "D" + s || pressed.ToString() == "NumPad" + s;
         return pressed.ToString().Equals(s, StringComparison.OrdinalIgnoreCase);
@@ -963,28 +1020,30 @@ public partial class CaptureOverlayWindow : Window
 
     private void Window_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
+        var actualKey = e.Key == Key.ImeProcessed ? e.ImeProcessedKey : (e.Key == Key.System ? e.SystemKey : e.Key);
+
         if (Keyboard.FocusedElement is System.Windows.Controls.TextBox)
         {
-            if (e.Key == Key.Escape) Keyboard.ClearFocus();
+            if (actualKey == Key.Escape) Keyboard.ClearFocus();
             return;
         }
 
-        if (e.Key == Key.Escape) { Complete(CaptureAction.Cancel); return; }
+        if (actualKey == Key.Escape) { Complete(CaptureAction.Cancel); return; }
 
-        if (e.Key == Key.Z && Keyboard.Modifiers == ModifierKeys.Control && _inEditState)
+        if (actualKey == Key.Z && Keyboard.Modifiers == ModifierKeys.Control && _inEditState)
         {
             BtnInlineUndo_Click(sender, e);
             return;
         }
 
-        if (e.Key == Key.C && _currentRect.Width < 8)
+        if (actualKey == Key.C && _currentRect.Width < 8)
         {
-            System.Windows.Clipboard.SetText(_hoverHex);
+            BitmapHelper.SafeSetClipboardText(_hoverHex);
             HintText.Text = $"💧 已复制颜色 {_hoverHex}！继续框选或按 Esc 退出";
             return;
         }
 
-        if (_inRecordPrepState && e.Key == Key.Enter)
+        if (_inRecordPrepState && (actualKey == Key.Enter || actualKey == Key.Return))
         {
             Complete(CaptureAction.ScreenRecord);
             return;
@@ -992,19 +1051,19 @@ public partial class CaptureOverlayWindow : Window
 
         if (_inEditState)
         {
-            if (MatchKey(e.Key, _keys.Rectangle)) { InlineToolRect.IsChecked = true; InlineTool_Click(InlineToolRect, e); }
-            else if (MatchKey(e.Key, _keys.Ellipse)) { InlineToolEllipse.IsChecked = true; InlineTool_Click(InlineToolEllipse, e); }
-            else if (MatchKey(e.Key, _keys.Arrow)) { InlineToolArrow.IsChecked = true; InlineTool_Click(InlineToolArrow, e); }
-            else if (MatchKey(e.Key, _keys.Brush)) { InlineToolPen.IsChecked = true; InlineTool_Click(InlineToolPen, e); }
-            else if (MatchKey(e.Key, _keys.Mosaic)) { InlineToolMosaic.IsChecked = true; InlineTool_Click(InlineToolMosaic, e); }
-            else if (MatchKey(e.Key, _keys.Text)) { InlineToolText.IsChecked = true; InlineTool_Click(InlineToolText, e); }
-            else if (MatchKey(e.Key, _keys.Highlight)) { InlineToolHighlight.IsChecked = true; InlineTool_Click(InlineToolHighlight, e); }
-            else if (MatchKey(e.Key, _keys.NumberStep)) { InlineToolNumber.IsChecked = true; InlineTool_Click(InlineToolNumber, e); }
-            else if (MatchKey(e.Key, _keys.CopyClipboard)) Complete(CaptureAction.Copy);
-            else if (MatchKey(e.Key, _keys.Translate)) Complete(CaptureAction.Translate);
-            else if (MatchKey(e.Key, _keys.ExtractText)) Complete(CaptureAction.OcrOnly);
-            else if (MatchKey(e.Key, _keys.Pin)) Complete(CaptureAction.Pin);
-            else if (MatchKey(e.Key, _keys.SaveAs)) Complete(CaptureAction.Save);
+            if (MatchKey(actualKey, _keys.Rectangle)) { InlineToolRect.IsChecked = true; InlineTool_Click(InlineToolRect, e); }
+            else if (MatchKey(actualKey, _keys.Ellipse)) { InlineToolEllipse.IsChecked = true; InlineTool_Click(InlineToolEllipse, e); }
+            else if (MatchKey(actualKey, _keys.Arrow)) { InlineToolArrow.IsChecked = true; InlineTool_Click(InlineToolArrow, e); }
+            else if (MatchKey(actualKey, _keys.Brush)) { InlineToolPen.IsChecked = true; InlineTool_Click(InlineToolPen, e); }
+            else if (MatchKey(actualKey, _keys.Mosaic)) { InlineToolMosaic.IsChecked = true; InlineTool_Click(InlineToolMosaic, e); }
+            else if (MatchKey(actualKey, _keys.Text)) { InlineToolText.IsChecked = true; InlineTool_Click(InlineToolText, e); }
+            else if (MatchKey(actualKey, _keys.Highlight)) { InlineToolHighlight.IsChecked = true; InlineTool_Click(InlineToolHighlight, e); }
+            else if (MatchKey(actualKey, _keys.NumberStep)) { InlineToolNumber.IsChecked = true; InlineTool_Click(InlineToolNumber, e); }
+            else if (MatchKey(actualKey, _keys.CopyClipboard)) Complete(CaptureAction.Copy);
+            else if (MatchKey(actualKey, _keys.Translate)) Complete(CaptureAction.Translate);
+            else if (MatchKey(actualKey, _keys.ExtractText)) Complete(CaptureAction.OcrOnly);
+            else if (MatchKey(actualKey, _keys.Pin)) Complete(CaptureAction.Pin);
+            else if (MatchKey(actualKey, _keys.SaveAs)) Complete(CaptureAction.Save);
         }
     }
 

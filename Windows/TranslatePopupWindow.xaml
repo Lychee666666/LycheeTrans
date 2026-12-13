@@ -35,7 +35,7 @@
                     <TextBlock x:Name="SpeedBadge" Text="识别中..." Foreground="#A1A1AA" FontSize="11.5" Margin="8,1,0,0"/>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="BtnKeepOnDesktop" Content="📌 保留" ToolTip="开启后此窗口会一直留在桌面，点外部或下次按 Win+Shift+S 都不会消失" Click="BtnLock_Click" Padding="8,3" Margin="2,0" Background="#1AFFFFFF" Foreground="#E4E4E7" BorderThickness="0" FontSize="11.5" FontWeight="SemiBold" Cursor="Hand"/>
+                    <Button x:Name="BtnKeepOnDesktop" Content="📌 保留" ToolTip="开启后此窗口会一直留在桌面，点外部或下次截图翻译都不会消失" Click="BtnLock_Click" Padding="8,3" Margin="2,0" Background="#1AFFFFFF" Foreground="#E4E4E7" BorderThickness="0" FontSize="11.5" FontWeight="SemiBold" Cursor="Hand"/>
                     <Button x:Name="BtnPinImg" Content="🖼贴图" ToolTip="将原截图贴到桌面" Click="BtnPinImg_Click" Padding="6,3" Margin="2,0" Background="#14FFFFFF" Foreground="#D4D4D8" BorderThickness="0" FontSize="11" Cursor="Hand" Visibility="Collapsed"/>
                     <Button x:Name="BtnAnnotateImg" Content="✏️标注" ToolTip="标注原截图" Click="BtnAnnotateImg_Click" Padding="6,3" Margin="2,0" Background="#14FFFFFF" Foreground="#D4D4D8" BorderThickness="0" FontSize="11" Cursor="Hand" Visibility="Collapsed"/>
                     <Button x:Name="BtnCopyImg" Content="📋复图" ToolTip="复制原截图" Click="BtnCopyImg_Click" Padding="6,3" Margin="2,0" Background="#14FFFFFF" Foreground="#D4D4D8" BorderThickness="0" FontSize="11" Cursor="Hand" Visibility="Collapsed"/>
@@ -82,12 +82,12 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <DockPanel Margin="0,0,0,6">
-                        <TextBlock x:Name="OrigHintLabel" Text="原文（点击任意单词查词典详尽释义与短语 · 下划线为已命中本地词典）" Foreground="#94A3B8" FontSize="11"/>
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0">
                             <Button Content="🔊 朗读" ToolTip="朗读原文" Click="BtnSpeakOrig_Click" Padding="6,2" Margin="0,0,4,0" Background="#243247" Foreground="#93C5FD" BorderThickness="0" FontSize="11" Cursor="Hand"/>
                             <Button x:Name="BtnToggleEdit" Content="✏️ 编辑" Click="BtnToggleEdit_Click" Padding="6,2" Margin="0,0,4,0" Background="#243247" Foreground="#E2E8F0" BorderThickness="0" FontSize="11" Cursor="Hand"/>
                             <Button Content="复制原文" Click="BtnCopyOrig_Click" Padding="6,2" Background="#243247" Foreground="#E2E8F0" BorderThickness="0" FontSize="11" Cursor="Hand"/>
                         </StackPanel>
+                        <TextBlock x:Name="OrigHintLabel" Text="原文（点击任意单词查词典释义与短语 · 下划线为命中本地词典）" Foreground="#94A3B8" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                     </DockPanel>
 
                     <!-- Mode A: Clickable Interactive Words -->
@@ -117,11 +117,11 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <DockPanel Margin="0,0,0,5">
-                        <TextBlock Text="译文" Foreground="#60A5FA" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                             <Button x:Name="BtnSaveSentenceVocab" Content="⭐ 收藏" Click="BtnSaveVocab_Click" Padding="7,2" Margin="0,0,5,0" Background="#D97706" Foreground="White" BorderThickness="0" FontSize="11" Cursor="Hand"/>
                             <Button Content="复制译文" Click="BtnCopyTrans_Click" Padding="7,2" Background="#2563EB" Foreground="White" BorderThickness="0" FontSize="11" Cursor="Hand"/>
                         </StackPanel>
+                        <TextBlock Text="译文" Foreground="#60A5FA" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     </DockPanel>
                     <TextBox x:Name="TranslatedTextBox" Grid.Row="1"
                              Background="Transparent" Foreground="#F8FAFC" IsReadOnly="True"

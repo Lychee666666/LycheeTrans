@@ -8,6 +8,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using SnapTrans.Helpers;
 using SnapTrans.Models;
@@ -69,7 +70,13 @@ public partial class MainWindow : Window
     private readonly Action<bool, bool> _startCapture;
     private readonly Action<Bitmap> _translateBitmap;
     private readonly Action<Bitmap> _pinBitmap;
-    private readonly Func<string> _reloadHotkeys;
+    private readonly Func<HotkeyRegistrationReport> _reloadHotkeys;
+    private readonly Action _pauseHotkeys;
+
+    private readonly HotkeyRecorderHook _recorderHook = new();
+    private System.Windows.Controls.TextBox? _recordingBox;
+    private string _prevHotkeyText = "";
+    private bool _recordingFinishedNormally;
 
     private TranslationResult? _lastManualResult;
     public bool AllowClose { get; set; }
@@ -82,7 +89,8 @@ public partial class MainWindow : Window
         Action<bool, bool> startCapture,
         Action<Bitmap> translateBitmap,
         Action<Bitmap> pinBitmap,
-        Func<string> reloadHotkeys)
+        Func<HotkeyRegistrationReport> reloadHotkeys,
+        Action pauseHotkeys)
     {
         InitializeComponent();
         _settings = settings;
@@ -93,17 +101,47 @@ public partial class MainWindow : Window
         _translateBitmap = translateBitmap;
         _pinBitmap = pinBitmap;
         _reloadHotkeys = reloadHotkeys;
+        _pauseHotkeys = pauseHotkeys;
 
         LoadBrandIcon();
+        WireRecorderHookEvents();
 
         _dict.VocabChanged += () => Dispatcher.Invoke(RefreshVocabGrid);
         _dict.DictionariesChanged += () => Dispatcher.Invoke(RefreshDictGrid);
         _gallery.GalleryChanged += () => Dispatcher.Invoke(RefreshGallery);
 
+        Deactivated += (_, _) => AbortRecordingIfActive();
+
         LoadSettingsToUi();
         RefreshVocabGrid();
         RefreshDictGrid();
         RefreshGallery();
+    }
+
+    private void WireRecorderHookEvents()
+    {
+        _recorderHook.LivePreviewChanged += preview => Dispatcher.BeginInvoke(() =>
+        {
+            if (_recordingBox != null)
+                _recordingBox.Text = preview;
+        });
+
+        _recorderHook.ValidationWarning += msg => Dispatcher.BeginInvoke(() =>
+        {
+            SetHotkeyBanner(msg, isWarning: true);
+        });
+
+        _recorderHook.HotkeyRecorded += canonical => Dispatcher.BeginInvoke(() =>
+        {
+            CompleteRecording(canonical, cleared: false);
+        });
+
+        _recorderHook.HotkeyCleared += () => Dispatcher.BeginInvoke(() =>
+        {
+            CompleteRecording("", cleared: true);
+        });
+
+        _recorderHook.RecordingCancelled += () => Dispatcher.BeginInvoke(AbortRecordingIfActive);
     }
 
     private void LoadBrandIcon()
@@ -120,8 +158,10 @@ public partial class MainWindow : Window
 
     public void SwitchToPage(string page)
     {
+        AbortRecordingIfActive();
         if (page == "vocab") NavVocab.IsChecked = true;
         else if (page == "gallery") NavGallery.IsChecked = true;
+        else if (page == "hotkeys") NavHotkeys.IsChecked = true;
         else if (page == "settings") NavSettings.IsChecked = true;
         else NavLookup.IsChecked = true;
 
@@ -133,18 +173,23 @@ public partial class MainWindow : Window
     private void Nav_Checked(object sender, RoutedEventArgs e)
     {
         if (PageLookup == null) return;
+        AbortRecordingIfActive();
         PageLookup.Visibility = NavLookup.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageGallery.Visibility = NavGallery.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageVocab.Visibility = NavVocab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageDict.Visibility = NavDict.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageHotkeys.Visibility = NavHotkeys.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageSettings.Visibility = NavSettings.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+
+        if (NavHotkeys.IsChecked == true)
+            RefreshWinShiftSStatus();
     }
 
     private void RefreshSidebarStats()
     {
+        var shotHk = string.IsNullOrWhiteSpace(_settings.Current.ScreenshotHotkey) ? "未设热键" : _settings.Current.ScreenshotHotkey;
         SidebarStatsLine1.Text = $"词典：{_dict.TotalIndexedWords} 词 · 生词：{_dict.Vocab.Count} 词";
-        SidebarStatsLine2.Text = $"图库：{_gallery.Items.Count} 张 · {_settings.Current.ScreenshotHotkey}";
+        SidebarStatsLine2.Text = $"图库：{_gallery.Items.Count} 张 · {shotHk}";
     }
 
     private void LoadSettingsToUi()
@@ -178,6 +223,7 @@ public partial class MainWindow : Window
         ChkClipboardMonitor.IsChecked = s.ClipboardMonitorEnabled;
         ChkLaunchAtStartup.IsChecked = s.LaunchAtStartup;
 
+        ChkRecordCountdown.IsChecked = s.RecordCountdownEnabled;
         ChkRecordMic.IsChecked = s.RecordMicEnabled;
         TxtRecordPath.Text = s.RecordSavePath;
         RefreshMicList();
@@ -203,6 +249,76 @@ public partial class MainWindow : Window
         RefreshSidebarStats();
     }
 
+    private void SetHotkeyBanner(string message, bool isWarning = false, bool isRecording = false)
+    {
+        HotkeyStatusText.Text = message;
+        if (isRecording)
+        {
+            HotkeyStatusBanner.Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(36, 10, 132, 255));
+            HotkeyStatusBanner.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(110, 10, 132, 255));
+            HotkeyStatusText.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(100, 210, 255));
+        }
+        else if (isWarning)
+        {
+            HotkeyStatusBanner.Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(36, 255, 69, 58));
+            HotkeyStatusBanner.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(110, 255, 69, 58));
+            HotkeyStatusText.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(255, 105, 97));
+        }
+        else
+        {
+            HotkeyStatusBanner.Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(26, 48, 209, 88));
+            HotkeyStatusBanner.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(64, 48, 209, 88));
+            HotkeyStatusText.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(48, 209, 88));
+        }
+    }
+
+    public void ApplyHotkeyReport(HotkeyRegistrationReport report)
+    {
+        UpdateSlotStatus(StatusScreenshotHotkey, report.Screenshot);
+        UpdateSlotStatus(StatusToolbarHotkey, report.ToolbarCapture);
+        UpdateSlotStatus(StatusSelectionHotkey, report.Selection);
+        UpdateSlotStatus(StatusMainHotkey, report.MainWindow);
+
+        // Reflect canonical formatting back to UI boxes when not actively recording
+        if (_recordingBox == null)
+        {
+            TxtScreenshotHotkey.Text = _settings.Current.ScreenshotHotkey;
+            TxtToolbarCaptureHotkey.Text = _settings.Current.ToolbarCaptureHotkey;
+            TxtSelectionHotkey.Text = _settings.Current.SelectionHotkey;
+            TxtMainHotkey.Text = _settings.Current.MainWindowHotkey;
+        }
+
+        SetHotkeyBanner(report.Summary, isWarning: !report.AllSucceeded);
+        RefreshSidebarStats();
+    }
+
+    private static void UpdateSlotStatus(TextBlock tb, HotkeySlotResult slot)
+    {
+        switch (slot.State)
+        {
+            case HotkeyState.Registered:
+                tb.Text = $"✅ {slot.Message}";
+                tb.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(48, 209, 88));
+                break;
+            case HotkeyState.Disabled:
+                tb.Text = "⚪ 未启用（点击左侧框录制）";
+                tb.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(161, 161, 170));
+                break;
+            case HotkeyState.Duplicate:
+                tb.Text = $"⚠️ {slot.Message}";
+                tb.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(255, 159, 10));
+                break;
+            case HotkeyState.Conflict:
+                tb.Text = $"❌ {slot.Message}（可换一个组合键或关闭占用程序）";
+                tb.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(255, 105, 97));
+                break;
+            default:
+                tb.Text = $"⚠️ {slot.Message}";
+                tb.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(255, 159, 10));
+                break;
+        }
+    }
+
     private void RefreshWinShiftSStatus()
     {
         bool disabled = WindowsHotkeyHelper.IsWindowsWinShiftSDisabled();
@@ -213,6 +329,7 @@ public partial class MainWindow : Window
 
     private async void BtnTakeoverWinShiftS_Click(object sender, RoutedEventArgs e)
     {
+        AbortRecordingIfActive();
         var confirm = System.Windows.MessageBox.Show(
             "将通过注册表关闭 Windows 原生 Win+Shift+S（会短暂重启一次资源管理器桌面，不影响按 Win 键直接打字搜索），并立即启用 LycheeTrans 的 Win+Shift+S。\n\n确定继续吗？",
             "一键接管 Win+Shift+S",
@@ -221,7 +338,7 @@ public partial class MainWindow : Window
         if (confirm != MessageBoxResult.Yes) return;
 
         BtnTakeoverWinShiftS.IsEnabled = false;
-        HotkeyStatusText.Text = "⏳ 正在释放系统 Win+Shift+S 并重启资源管理器...";
+        SetHotkeyBanner("⏳ 正在释放系统 Win+Shift+S 并重启资源管理器...", isRecording: true);
         try
         {
             var (ok, msg) = await WindowsHotkeyHelper.SetWindowsWinShiftSDisabledAsync(true);
@@ -230,12 +347,13 @@ public partial class MainWindow : Window
                 _settings.Current.ScreenshotHotkey = "Win+Shift+S";
                 TxtScreenshotHotkey.Text = "Win+Shift+S";
                 _settings.Save();
-                var hkMsg = _reloadHotkeys();
-                HotkeyStatusText.Text = $"{msg} · {hkMsg}";
+                var report = _reloadHotkeys();
+                ApplyHotkeyReport(report);
+                SetHotkeyBanner($"{msg} · {report.Summary}", isWarning: !report.AllSucceeded);
             }
             else
             {
-                HotkeyStatusText.Text = msg;
+                SetHotkeyBanner(msg, isWarning: true);
             }
         }
         finally
@@ -248,6 +366,7 @@ public partial class MainWindow : Window
 
     private async void BtnRestoreWinShiftS_Click(object sender, RoutedEventArgs e)
     {
+        AbortRecordingIfActive();
         var confirm = System.Windows.MessageBox.Show(
             "将恢复 Windows 默认的 Win+Shift+S 系统截屏（会短暂重启一次资源管理器）。\n\n确定恢复吗？",
             "恢复 Windows 默认截屏",
@@ -256,12 +375,16 @@ public partial class MainWindow : Window
         if (confirm != MessageBoxResult.Yes) return;
 
         BtnRestoreWinShiftS.IsEnabled = false;
-        HotkeyStatusText.Text = "⏳ 正在恢复系统默认 Win+Shift+S...";
+        SetHotkeyBanner("⏳ 正在恢复系统默认 Win+Shift+S...", isRecording: true);
         try
         {
             var (ok, msg) = await WindowsHotkeyHelper.SetWindowsWinShiftSDisabledAsync(false);
-            HotkeyStatusText.Text = msg;
-            if (ok) _reloadHotkeys();
+            if (ok)
+            {
+                var report = _reloadHotkeys();
+                ApplyHotkeyReport(report);
+            }
+            SetHotkeyBanner(msg, isWarning: !ok);
         }
         finally
         {
@@ -270,96 +393,204 @@ public partial class MainWindow : Window
         }
     }
 
-    // ===== Interactive Hotkey Recorders =====
-    private string _prevHotkeyText = "";
+    // ===== Interactive Low-Level Hook Global Hotkey Recorder (Instant Auto-Save & Register!) =====
+    private void HotkeyBox_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is System.Windows.Controls.TextBox tb && !tb.IsKeyboardFocusWithin)
+        {
+            e.Handled = true;
+            tb.Focus();
+        }
+    }
 
     private void HotkeyBox_GotFocus(object sender, RoutedEventArgs e)
     {
         if (sender is not System.Windows.Controls.TextBox tb) return;
+        if (ReferenceEquals(_recordingBox, tb)) return;
+
+        // If switching directly from another box, restore that previous box first
+        if (_recordingBox != null)
+            _recordingBox.Text = _prevHotkeyText;
+
+        _recordingBox = tb;
         _prevHotkeyText = tb.Text;
-        tb.SelectAll();
-        HotkeyStatusText.Text = "⌨️ 正在录制：请直接按下新的组合键（如 Ctrl+Shift+A / Alt+A / F2），按 Esc 取消录制，按 Backspace 清空";
+        _recordingFinishedNormally = false;
+
+        // Pause our own global hotkeys while recording so pressing an existing hotkey won't trigger capture!
+        _pauseHotkeys();
+        _recorderHook.Start();
+
+        tb.Text = "⏳ 请按下组合键...";
+        SetHotkeyBanner("⌨️ 正在录制：请直接按下新组合键（如 Alt+Z / Ctrl+Shift+A / Win+Shift+X / F2），松手即自动生效；按 Esc 取消，按 Backspace 清空", isRecording: true);
     }
 
     private void HotkeyBox_LostFocus(object sender, RoutedEventArgs e)
     {
         if (sender is not System.Windows.Controls.TextBox tb) return;
-        if (string.IsNullOrWhiteSpace(tb.Text)) return;
-        HotkeyStatusText.Text = "💡 修改完成后请点击右上角「💾 保存并生效」使新快捷键立即生效";
+        if (!ReferenceEquals(_recordingBox, tb)) return;
+
+        if (!_recordingFinishedNormally)
+            AbortRecordingIfActive();
     }
 
+    private void CompleteRecording(string canonicalHotkey, bool cleared)
+    {
+        var tb = _recordingBox;
+        if (tb == null) return;
+
+        _recordingFinishedNormally = true;
+        _recorderHook.Stop();
+        _recordingBox = null;
+
+        tb.Text = canonicalHotkey;
+        Keyboard.ClearFocus();
+
+        // Persist immediately and re-register all global hotkeys right now!
+        PersistHotkeysAndApply(cleared
+            ? "⚪ 已清空该快捷键并立即生效"
+            : $"✅ 已录制「{canonicalHotkey}」并立即生效");
+    }
+
+    private void AbortRecordingIfActive()
+    {
+        var tb = _recordingBox;
+        if (tb == null) return;
+
+        _recordingFinishedNormally = true;
+        _recorderHook.Stop();
+        _recordingBox = null;
+
+        tb.Text = _prevHotkeyText;
+        Keyboard.ClearFocus();
+
+        // Always restore global hotkeys whenever recording stops!
+        var report = _reloadHotkeys();
+        ApplyHotkeyReport(report);
+    }
+
+    private void PersistHotkeysAndApply(string? successPrefix = null)
+    {
+        var s = _settings.Current;
+        s.ScreenshotHotkey = TxtScreenshotHotkey.Text.Trim();
+        s.ToolbarCaptureHotkey = TxtToolbarCaptureHotkey.Text.Trim();
+        s.SelectionHotkey = TxtSelectionHotkey.Text.Trim();
+        s.MainWindowHotkey = TxtMainHotkey.Text.Trim();
+
+        var report = _reloadHotkeys();
+        _settings.Save(); // Save canonical normalized hotkeys!
+        ApplyHotkeyReport(report);
+
+        if (report.AllSucceeded && !string.IsNullOrWhiteSpace(successPrefix))
+            SetHotkeyBanner(successPrefix, isWarning: false);
+    }
+
+    private void BtnClearHotkey_Click(object sender, RoutedEventArgs e)
+    {
+        AbortRecordingIfActive();
+        if (sender is not System.Windows.Controls.Button btn || btn.Tag is not string slot) return;
+        switch (slot)
+        {
+            case "screenshot": TxtScreenshotHotkey.Text = ""; break;
+            case "toolbar": TxtToolbarCaptureHotkey.Text = ""; break;
+            case "selection": TxtSelectionHotkey.Text = ""; break;
+            case "main": TxtMainHotkey.Text = ""; break;
+        }
+        PersistHotkeysAndApply("⚪ 已清空该快捷键并立即生效");
+    }
+
+    // Fallback WPF PreviewKeyDown (only runs if LL hook failed to attach for any OS reason)
     private void GlobalHotkeyBox_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
+        e.Handled = true;
+        if (_recorderHook.IsActive) return;
         if (sender is not System.Windows.Controls.TextBox tb) return;
 
-        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        var key = e.Key == Key.ImeProcessed ? e.ImeProcessedKey : (e.Key == Key.System ? e.SystemKey : e.Key);
         if (key == Key.Escape)
         {
-            e.Handled = true;
-            tb.Text = _prevHotkeyText;
-            Keyboard.ClearFocus();
+            AbortRecordingIfActive();
             return;
         }
-        if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin)
+        if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin or Key.None)
+            return;
+
+        if ((key == Key.Back || key == Key.Delete) && Keyboard.Modifiers == ModifierKeys.None)
         {
-            e.Handled = true;
+            CompleteRecording("", cleared: true);
             return;
         }
 
-        if (key == Key.Back || key == Key.Delete)
-        {
-            e.Handled = true;
-            tb.Text = "";
-            return;
-        }
+        uint vk = (uint)KeyInterop.VirtualKeyFromKey(key);
+        var keyName = NativeMethods.VirtualKeyToDisplayName(vk);
+        if (string.IsNullOrEmpty(keyName)) return;
 
         var mods = Keyboard.Modifiers;
         bool hasWin = (mods & ModifierKeys.Windows) != 0 || Keyboard.IsKeyDown(Key.LWin) || Keyboard.IsKeyDown(Key.RWin);
         bool hasCtrl = (mods & ModifierKeys.Control) != 0;
         bool hasAlt = (mods & ModifierKeys.Alt) != 0;
         bool hasShift = (mods & ModifierKeys.Shift) != 0;
-        bool isFuncKey = key >= Key.F1 && key <= Key.F12;
 
-        // If user presses a modifier combo or F1-F12, record immediately;
-        // otherwise let them type manually (e.g. typing "Win+Shift+A")!
-        if (!hasWin && !hasCtrl && !hasAlt && !hasShift && !isFuncKey)
+        if (!hasWin && !hasCtrl && !hasAlt && !hasShift && !NativeMethods.IsAllowedStandaloneGlobalKey(vk))
+        {
+            SetHotkeyBanner($"「{keyName}」不能单独作为全局热键，请配合 Alt / Ctrl / Shift / Win 组合按下", isWarning: true);
             return;
+        }
 
-        e.Handled = true;
-        var parts = new List<string>();
+        var parts = new List<string>(5);
         if (hasWin) parts.Add("Win");
         if (hasCtrl) parts.Add("Ctrl");
         if (hasAlt) parts.Add("Alt");
         if (hasShift) parts.Add("Shift");
-
-        string keyName = key.ToString();
-        if (keyName.Length == 2 && keyName[0] == 'D' && char.IsDigit(keyName[1]))
-            keyName = keyName[1].ToString();
-
         parts.Add(keyName);
-        tb.Text = string.Join("+", parts);
-        HotkeyStatusText.Text = $"✅ 已录下「{tb.Text}」— 点击右上角「💾 保存并生效」即可立即启用";
+        CompleteRecording(string.Join("+", parts), cleared: false);
     }
 
     private void SingleKeyBox_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         e.Handled = true;
         if (sender is not System.Windows.Controls.TextBox tb) return;
-        var key = e.Key == Key.System ? e.SystemKey : e.Key;
-        if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin)
+        var key = e.Key == Key.ImeProcessed ? e.ImeProcessedKey : (e.Key == Key.System ? e.SystemKey : e.Key);
+        if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin or Key.None)
             return;
 
-        string keyName = key.ToString();
+        string keyName = key switch
+        {
+            Key.Return => "Enter",
+            _ => key.ToString()
+        };
         if (keyName.Length == 2 && keyName[0] == 'D' && char.IsDigit(keyName[1]))
             keyName = keyName[1].ToString();
         else if (keyName.StartsWith("NumPad") && keyName.Length == 7)
             keyName = keyName[6].ToString();
 
         tb.Text = keyName;
+        SaveToolbarKeysOnly();
+        SetHotkeyBanner($"✅ 已更新工具栏快捷键为「{keyName}」并立即生效");
+    }
+
+    private void SaveToolbarKeysOnly()
+    {
+        var k = _settings.Current.ToolbarKeys;
+        k.Rectangle = KeyRect.Text.Trim();
+        k.Ellipse = KeyEllipse.Text.Trim();
+        k.Arrow = KeyArrow.Text.Trim();
+        k.Brush = KeyBrush.Text.Trim();
+        k.Mosaic = KeyMosaic.Text.Trim();
+        k.Text = KeyText.Text.Trim();
+        k.Highlight = KeyHighlight.Text.Trim();
+        k.NumberStep = KeyNumber.Text.Trim();
+        k.ColorPicker = KeyColor.Text.Trim();
+        k.ExtractText = KeyOcr.Text.Trim();
+        k.Translate = KeyTrans.Text.Trim();
+        k.Pin = KeyPin.Text.Trim();
+        k.SaveAs = KeySave.Text.Trim();
+        k.CopyClipboard = KeyCopy.Text.Trim();
+        _settings.Save();
     }
 
     private void BtnResetHotkeys_Click(object sender, RoutedEventArgs e)
     {
+        AbortRecordingIfActive();
         _settings.Current.ScreenshotHotkey = "Win+Shift+S";
         _settings.Current.ToolbarCaptureHotkey = "Win+Shift+D";
         _settings.Current.SelectionHotkey = "Alt+Q";
@@ -371,6 +602,7 @@ public partial class MainWindow : Window
 
     private void BtnSaveAllSettings_Click(object sender, RoutedEventArgs e)
     {
+        AbortRecordingIfActive();
         var s = _settings.Current;
         s.ScreenshotHotkey = TxtScreenshotHotkey.Text.Trim();
         s.ToolbarCaptureHotkey = TxtToolbarCaptureHotkey.Text.Trim();
@@ -399,13 +631,21 @@ public partial class MainWindow : Window
         s.ClipboardMonitorEnabled = ChkClipboardMonitor.IsChecked == true;
         s.LaunchAtStartup = ChkLaunchAtStartup.IsChecked == true;
 
+        s.RecordCountdownEnabled = ChkRecordCountdown.IsChecked == true;
         s.RecordMicEnabled = ChkRecordMic.IsChecked == true;
         s.RecordMicDevice = CmbMicDevice.SelectedItem?.ToString() ?? "";
         s.RecordSavePath = TxtRecordPath.Text.Trim();
 
         s.AutoSaveScreenshots = ChkAutoSaveGallery.IsChecked == true;
         s.CopyAutoSave = ChkCopyAutoSave.IsChecked == true;
-        s.GalleryPath = TxtGalleryPath.Text.Trim();
+
+        var requestedGalleryDir = TxtGalleryPath.Text.Trim();
+        if (!string.IsNullOrWhiteSpace(requestedGalleryDir) &&
+            !string.Equals(requestedGalleryDir, s.GalleryPath, StringComparison.OrdinalIgnoreCase))
+        {
+            _gallery.ChangeGalleryDirectory(requestedGalleryDir, migrateExisting: false);
+        }
+
         s.RetentionPolicy = (RetentionCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "permanent";
         s.SaveImageFormat = (ImageFormatCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "PNG";
 
@@ -414,36 +654,47 @@ public partial class MainWindow : Window
         s.OpenAiApiKey = TxtApiKey.Text.Trim();
         s.OpenAiModel = TxtApiModel.Text.Trim();
 
+        var report = _reloadHotkeys();
         _settings.Save();
         _gallery.ApplyRetentionPolicy();
-        var msg = _reloadHotkeys();
-        HotkeyStatusText.Text = msg;
-        SettingsStatusText.Text = $"✅ 设置已保存 · {msg}";
+        ApplyHotkeyReport(report);
+
+        SettingsStatusText.Text = $"✅ 全部设置已保存 · {report.Summary}";
+        SettingsStatusText.Visibility = Visibility.Visible;
         RefreshSidebarStats();
     }
 
     // ===== Quick Actions =====
     private void BtnQuickCapture_Click(object sender, RoutedEventArgs e)
     {
+        AbortRecordingIfActive();
         Hide();
         _startCapture(_settings.Current.AutoTranslateOnRelease, false);
     }
 
     private void BtnToolbarCapture_Click(object sender, RoutedEventArgs e)
     {
+        AbortRecordingIfActive();
         Hide();
         _startCapture(false, true);
     }
 
     private void RefreshMicList()
     {
-        var mics = ScreenRecorderService.ListMicrophoneDevices();
-        CmbMicDevice.ItemsSource = mics;
-        if (mics.Count > 0)
+        _ = System.Threading.Tasks.Task.Run(ScreenRecorderService.ListMicrophoneDevices).ContinueWith(t =>
         {
-            var idx = mics.FindIndex(m => m.Equals(_settings.Current.RecordMicDevice, StringComparison.OrdinalIgnoreCase));
-            CmbMicDevice.SelectedIndex = idx >= 0 ? idx : 0;
-        }
+            if (t.IsFaulted || t.Result == null) return;
+            var mics = t.Result;
+            Dispatcher.BeginInvoke(() =>
+            {
+                CmbMicDevice.ItemsSource = mics;
+                if (mics.Count > 0)
+                {
+                    var idx = mics.FindIndex(m => m.Equals(_settings.Current.RecordMicDevice, StringComparison.OrdinalIgnoreCase));
+                    CmbMicDevice.SelectedIndex = idx >= 0 ? idx : 0;
+                }
+            });
+        });
     }
 
     private void BtnRefreshMics_Click(object sender, RoutedEventArgs e) => RefreshMicList();
@@ -540,7 +791,7 @@ public partial class MainWindow : Window
     private void BtnManualCopy_Click(object sender, RoutedEventArgs e)
     {
         if (!string.IsNullOrEmpty(ManualResultBox.Text))
-            System.Windows.Clipboard.SetText(ManualResultBox.Text);
+            BitmapHelper.SafeSetClipboardText(ManualResultBox.Text);
     }
 
     // ===== Page 2: Gallery =====
@@ -634,6 +885,7 @@ public partial class MainWindow : Window
         var (migrated, discovered) = _gallery.ChangeGalleryDirectory(newDir, migrate);
         TxtGalleryPath.Text = newDir;
         SettingsStatusText.Text = $"✅ 图库位置已更改为：{newDir}（迁移 {migrated} 张，发现已有 {discovered} 张）";
+        SettingsStatusText.Visibility = Visibility.Visible;
         GallerySubtitle.Text = $"共 {_gallery.Items.Count} 张 · 已切换到新图库目录：{newDir}";
     }
 
@@ -752,19 +1004,32 @@ public partial class MainWindow : Window
         }
     }
 
-    private void BtnWinMin_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+    private void BtnWinMin_Click(object sender, RoutedEventArgs e)
+    {
+        AbortRecordingIfActive();
+        WindowState = WindowState.Minimized;
+    }
 
     private void BtnWinMax_Click(object sender, RoutedEventArgs e) =>
         WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
 
-    private void BtnWinClose_Click(object sender, RoutedEventArgs e) => Hide();
+    private void BtnWinClose_Click(object sender, RoutedEventArgs e)
+    {
+        AbortRecordingIfActive();
+        Hide();
+    }
 
     private void Window_Closing(object sender, CancelEventArgs e)
     {
+        AbortRecordingIfActive();
         if (!AllowClose)
         {
             e.Cancel = true;
             Hide();
+        }
+        else
+        {
+            _recorderHook.Dispose();
         }
     }
 }

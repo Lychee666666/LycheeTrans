@@ -142,6 +142,17 @@ public partial class TranslatePopupWindow : Window
         _settingsService.Current.TargetLanguage = newTgt;
         _settingsService.Save();
 
+        if (_capturedBitmap != null)
+        {
+            SpeedBadge.Text = "正在按互换后的语言重新识别并翻译...";
+            var ocrOut = await _ocrService.RecognizeAsync(_capturedBitmap, newSrc);
+            if (_isClosing) return;
+            SetOriginalTextPreview(ocrOut.Text);
+            var res = await _translateService.TranslateAsync(ocrOut.Text, ocrOut.ElapsedMs, newSrc, newTgt);
+            if (!_isClosing) ShowResult(res);
+            return;
+        }
+
         var text = OriginalTextBox.Text.Trim();
         if (!string.IsNullOrWhiteSpace(text))
         {
@@ -483,7 +494,7 @@ public partial class TranslatePopupWindow : Window
                 var phraseText = $"{p.Phrase} — {p.Translation}";
                 pBorder.MouseLeftButtonUp += (_, _) =>
                 {
-                    System.Windows.Clipboard.SetText(phraseText);
+                    BitmapHelper.SafeSetClipboardText(phraseText);
                     ShowToast($"已复制短语：{p.Phrase}");
                 };
                 DictCardBodyPanel.Children.Add(pBorder);
@@ -664,7 +675,7 @@ public partial class TranslatePopupWindow : Window
     {
         if (!string.IsNullOrEmpty(OriginalTextBox.Text))
         {
-            System.Windows.Clipboard.SetText(OriginalTextBox.Text);
+            BitmapHelper.SafeSetClipboardText(OriginalTextBox.Text);
             ShowToast("已复制原文");
         }
     }
@@ -673,7 +684,7 @@ public partial class TranslatePopupWindow : Window
     {
         if (!string.IsNullOrEmpty(TranslatedTextBox.Text))
         {
-            System.Windows.Clipboard.SetText(TranslatedTextBox.Text);
+            BitmapHelper.SafeSetClipboardText(TranslatedTextBox.Text);
             ShowToast("已复制译文");
         }
     }
@@ -717,7 +728,7 @@ public partial class TranslatePopupWindow : Window
     {
         SetKeepState(!_isKeptOnDesktop);
         ShowToast(_isKeptOnDesktop
-            ? "📌 此窗口已设为保留（点击别处或再次 Win+Shift+S 都不会消失）"
+            ? "📌 此窗口已设为保留（点击别处或再次截图翻译都不会消失）"
             : "已取消保留（点击外部或下次截屏时将自动关闭）");
     }
 

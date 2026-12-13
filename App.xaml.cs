@@ -1,14 +1,17 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Forms;
 using System.Windows.Interop;
 using SnapTrans.Helpers;
+using SnapTrans.Models;
 using SnapTrans.Services;
 using SnapTrans.Windows;
 
@@ -30,11 +33,13 @@ public partial class App : System.Windows.Application
     private ScreenRecorderService _recorder = null!;
 
     private MainWindow _mainWindow = null!;
-    private readonly System.Collections.Generic.List<TranslatePopupWindow> _openPopups = new();
+    private readonly List<TranslatePopupWindow> _openPopups = new();
     private NotifyIcon _trayIcon = null!;
+    private ToolStripItem? _trayScreenshotItem;
+    private ToolStripItem? _trayToolbarItem;
     private HwndSource? _hotkeyHost;
     private bool _isCapturing;
-    private readonly System.Collections.Generic.List<PinWindow> _pinWindows = new();
+    private readonly List<PinWindow> _pinWindows = new();
     private System.Windows.Threading.DispatcherTimer? _clipTimer;
     private string _lastClipboardText = "";
 
@@ -58,19 +63,22 @@ public partial class App : System.Windows.Application
         _translate = new TranslateService(_settings, _dict);
         _recorder = new ScreenRecorderService();
 
+        InitHotkeyHost();
+
         _mainWindow = new MainWindow(
             _settings,
             _dict,
             _gallery,
             _translate,
             startCapture: (autoTrans, showModeBar) => StartScreenshotCapture(autoTrans, showModeBar),
-            translateBitmap: bmp => _ = RunOcrAndTranslateAsync(bmp, new Rect(180, 140, 300, 120), saveToGallery: false),
-            pinBitmap: bmp => OpenPinWindow(bmp, 160, 160),
-            reloadHotkeys: RegisterAllHotkeys);
+            translateBitmap: bmp => _ = RunOcrAndTranslateAndDisposeAsync(bmp, new Rect(180, 140, 300, 120), saveToGallery: false),
+            pinBitmap: bmp => OpenPinWindowAndDispose(bmp, 160, 160),
+            reloadHotkeys: RegisterAllHotkeys,
+            pauseHotkeys: UnregisterAllHotkeys);
 
-        InitHotkeyHost();
-        var hotkeyResult = RegisterAllHotkeys();
-        InitTrayIcon(hotkeyResult);
+        var hotkeyReport = RegisterAllHotkeys();
+        _mainWindow.ApplyHotkeyReport(hotkeyReport);
+        InitTrayIcon(hotkeyReport);
         InitClipboardMonitor();
 
         bool startMinimized = e.Args.Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));
@@ -90,39 +98,133 @@ public partial class App : System.Windows.Application
         _hotkeyHost.AddHook(WndProc);
     }
 
-    private string RegisterAllHotkeys()
+    private void UnregisterAllHotkeys()
     {
-        if (_hotkeyHost == null) return "热键宿主未就绪";
+        if (_hotkeyHost == null) return;
         var hwnd = _hotkeyHost.Handle;
-
         NativeMethods.UnregisterHotKey(hwnd, HOTKEY_SCREENSHOT);
         NativeMethods.UnregisterHotKey(hwnd, HOTKEY_TOOLBAR);
         NativeMethods.UnregisterHotKey(hwnd, HOTKEY_SELECTION);
         NativeMethods.UnregisterHotKey(hwnd, HOTKEY_MAIN);
+    }
 
-        var failed = new System.Collections.Generic.List<string>();
-
-        void TryReg(int id, string hk, string label)
+    private HotkeyRegistrationReport RegisterAllHotkeys()
+    {
+        var report = new HotkeyRegistrationReport();
+        if (_hotkeyHost == null)
         {
-            if (string.IsNullOrWhiteSpace(hk)) return;
-            if (NativeMethods.TryParseHotkey(hk, out var m, out var vk))
-            {
-                if (!NativeMethods.RegisterHotKey(hwnd, id, m, vk))
-                    failed.Add($"{label}({hk})");
-            }
+            report.Summary = "⚠️ 热键宿主尚未初始化";
+            return report;
         }
 
-        TryReg(HOTKEY_SCREENSHOT, _settings.Current.ScreenshotHotkey, "截图翻译");
-        TryReg(HOTKEY_TOOLBAR, _settings.Current.ToolbarCaptureHotkey, "截屏/长截屏/录屏");
-        TryReg(HOTKEY_SELECTION, _settings.Current.SelectionHotkey, "划词翻译");
-        TryReg(HOTKEY_MAIN, _settings.Current.MainWindowHotkey, "主界面");
+        var hwnd = _hotkeyHost.Handle;
+        UnregisterAllHotkeys();
+
+        var usedCanonicals = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var problems = new List<string>();
+
+        HotkeySlotResult TryReg(int id, string slotKey, string label, string rawHk, Action<string> writeCanonical)
+        {
+            var trimmed = (rawHk ?? "").Trim();
+            if (string.IsNullOrEmpty(trimmed))
+            {
+                return new HotkeySlotResult
+                {
+                    SlotKey = slotKey,
+                    Label = label,
+                    Hotkey = "",
+                    State = HotkeyState.Disabled,
+                    Message = "未设置"
+                };
+            }
+
+            if (!NativeMethods.TryParseHotkey(trimmed, out var mods, out var vk, out var canonical))
+            {
+                problems.Add($"{label}({trimmed} 格式无效)");
+                return new HotkeySlotResult
+                {
+                    SlotKey = slotKey,
+                    Label = label,
+                    Hotkey = trimmed,
+                    State = HotkeyState.InvalidFormat,
+                    Message = "格式无效，请重新录制"
+                };
+            }
+
+            writeCanonical(canonical);
+
+            if (!usedCanonicals.Add(canonical))
+            {
+                problems.Add($"{label}({canonical} 重复)");
+                return new HotkeySlotResult
+                {
+                    SlotKey = slotKey,
+                    Label = label,
+                    Hotkey = canonical,
+                    State = HotkeyState.Duplicate,
+                    Message = $"与本软件其他快捷键重复 ({canonical})"
+                };
+            }
+
+            if (!NativeMethods.RegisterHotKey(hwnd, id, mods, vk))
+            {
+                int err = Marshal.GetLastWin32Error();
+                problems.Add($"{label}({canonical} 被占用)");
+                string hint = err == NativeMethods.ERROR_HOTKEY_ALREADY_REGISTERED
+                    ? $"已被系统或其他软件占用 ({canonical})"
+                    : $"注册失败 (错误码 {err})";
+                return new HotkeySlotResult
+                {
+                    SlotKey = slotKey,
+                    Label = label,
+                    Hotkey = canonical,
+                    State = HotkeyState.Conflict,
+                    Win32Error = err,
+                    Message = hint
+                };
+            }
+
+            return new HotkeySlotResult
+            {
+                SlotKey = slotKey,
+                Label = label,
+                Hotkey = canonical,
+                State = HotkeyState.Registered,
+                Message = $"已生效 ({canonical})"
+            };
+        }
+
+        var cur = _settings.Current;
+        report.Screenshot = TryReg(HOTKEY_SCREENSHOT, "screenshot", "极速截图翻译", cur.ScreenshotHotkey, c => cur.ScreenshotHotkey = c);
+        report.ToolbarCapture = TryReg(HOTKEY_TOOLBAR, "toolbar", "截屏/长截屏/录屏", cur.ToolbarCaptureHotkey, c => cur.ToolbarCaptureHotkey = c);
+        report.Selection = TryReg(HOTKEY_SELECTION, "selection", "划词翻译", cur.SelectionHotkey, c => cur.SelectionHotkey = c);
+        report.MainWindow = TryReg(HOTKEY_MAIN, "main", "呼出主界面", cur.MainWindowHotkey, c => cur.MainWindowHotkey = c);
+
+        UpdateTrayHotkeyLabels();
+
+        report.Summary = problems.Count == 0
+            ? "✅ 所有全局快捷键已注册并生效"
+            : $"⚠️ 部分快捷键未生效：{string.Join("；", problems)}";
+        return report;
+    }
+
+    private static string SafeTrayTooltip(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return "LycheeTrans";
+        return text.Length <= 63 ? text : text[..60] + "...";
+    }
+
+    private void UpdateTrayHotkeyLabels()
+    {
+        var shotHk = string.IsNullOrWhiteSpace(_settings.Current.ScreenshotHotkey) ? "未设置" : _settings.Current.ScreenshotHotkey;
+        var barHk = string.IsNullOrWhiteSpace(_settings.Current.ToolbarCaptureHotkey) ? "未设置" : _settings.Current.ToolbarCaptureHotkey;
 
         if (_trayIcon != null)
-            _trayIcon.Text = $"LycheeTrans ({_settings.Current.ScreenshotHotkey})";
-
-        return failed.Count == 0
-            ? "✅ 所有全局热键已注册"
-            : $"⚠️ 热键被占用：{string.Join("、", failed)}";
+            _trayIcon.Text = SafeTrayTooltip($"LycheeTrans ({shotHk})");
+        if (_trayScreenshotItem != null)
+            _trayScreenshotItem.Text = $"📸 极速截图翻译 ({shotHk})";
+        if (_trayToolbarItem != null)
+            _trayToolbarItem.Text = $"🎬 截屏 / 长截屏 / 录屏 ({barHk})";
     }
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -167,31 +269,35 @@ public partial class App : System.Windows.Application
         return SystemIcons.Application;
     }
 
-    private void InitTrayIcon(string hotkeyStatus)
+    private void InitTrayIcon(HotkeyRegistrationReport report)
     {
+        var shotHk = string.IsNullOrWhiteSpace(_settings.Current.ScreenshotHotkey) ? "未设置" : _settings.Current.ScreenshotHotkey;
+        var barHk = string.IsNullOrWhiteSpace(_settings.Current.ToolbarCaptureHotkey) ? "未设置" : _settings.Current.ToolbarCaptureHotkey;
+
         _trayIcon = new NotifyIcon
         {
             Icon = LoadTrayIcon(),
             Visible = true,
-            Text = $"LycheeTrans ({_settings.Current.ScreenshotHotkey})"
+            Text = SafeTrayTooltip($"LycheeTrans ({shotHk})")
         };
 
         var menu = new ContextMenuStrip();
-        menu.Items.Add($"📸 极速截图翻译 ({_settings.Current.ScreenshotHotkey})", null, (_, _) => Dispatcher.Invoke(() => StartScreenshotCapture(_settings.Current.AutoTranslateOnRelease, false)));
-        menu.Items.Add($"🎬 截屏 / 长截屏 / 录屏 ({_settings.Current.ToolbarCaptureHotkey})", null, (_, _) => Dispatcher.Invoke(() => StartScreenshotCapture(false, true)));
+        _trayScreenshotItem = menu.Items.Add($"📸 极速截图翻译 ({shotHk})", null, (_, _) => Dispatcher.Invoke(() => StartScreenshotCapture(_settings.Current.AutoTranslateOnRelease, false)));
+        _trayToolbarItem = menu.Items.Add($"🎬 截屏 / 长截屏 / 录屏 ({barHk})", null, (_, _) => Dispatcher.Invoke(() => StartScreenshotCapture(false, true)));
         menu.Items.Add("🖼 打开截图图库", null, (_, _) => Dispatcher.Invoke(() => _mainWindow.SwitchToPage("gallery")));
         menu.Items.Add("📚 打开生词本 & 打印", null, (_, _) => Dispatcher.Invoke(() => _mainWindow.SwitchToPage("vocab")));
         menu.Items.Add("👻 恢复所有穿透贴图", null, (_, _) => Dispatcher.Invoke(() =>
         {
             foreach (var p in _pinWindows.ToList()) p.DisableClickThrough();
         }));
+        menu.Items.Add("⌨️ 快捷键设置", null, (_, _) => Dispatcher.Invoke(() => _mainWindow.SwitchToPage("hotkeys")));
         menu.Items.Add("⚙️ 设置", null, (_, _) => Dispatcher.Invoke(() => _mainWindow.SwitchToPage("settings")));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("✕ 退出 LycheeTrans", null, (_, _) => Dispatcher.Invoke(ExitApp));
 
         _trayIcon.ContextMenuStrip = menu;
         _trayIcon.DoubleClick += (_, _) => Dispatcher.Invoke(() => _mainWindow.SwitchToPage("lookup"));
-        _trayIcon.ShowBalloonTip(2500, "LycheeTrans 已就绪", $"{hotkeyStatus}\n翻译：{_settings.Current.ScreenshotHotkey} | 截屏/长截屏/录屏：{_settings.Current.ToolbarCaptureHotkey}", ToolTipIcon.Info);
+        _trayIcon.ShowBalloonTip(2500, "LycheeTrans 已就绪", $"{report.Summary}\n翻译：{shotHk} | 截屏/长截屏/录屏：{barHk}", ToolTipIcon.Info);
     }
 
     private void InstallGlobalExceptionGuards()
@@ -244,8 +350,8 @@ public partial class App : System.Windows.Application
             _dict,
             _settings,
             openMainAction: () => _mainWindow.SwitchToPage("vocab"),
-            onPin: bmp => OpenPinWindow(bmp, (popup?.Left ?? 120) + 20, (popup?.Top ?? 120) + 20),
-            onAnnotate: bmp => OpenAnnotateWindow(bmp));
+            onPin: bmp => OpenPinWindowAndDispose(bmp, (popup?.Left ?? 120) + 20, (popup?.Top ?? 120) + 20),
+            onAnnotate: bmp => OpenAnnotateWindowAndDispose(bmp));
 
         _openPopups.Add(popup);
         popup.Closed += (_, _) => _openPopups.Remove(popup);
@@ -337,12 +443,8 @@ public partial class App : System.Windows.Application
             using (stitched)
             {
                 BitmapHelper.CopyBitmapToClipboard(stitched);
-                var saved = _gallery.SaveScreenshot(stitched, "长截屏", $"长图 {stitched.Width}×{stitched.Height}");
+                _gallery.SaveScreenshot(stitched, "长截屏", $"长图 {stitched.Width}×{stitched.Height}");
                 _trayIcon.ShowBalloonTip(3000, "📜 长截屏已完成", $"尺寸 {stitched.Width}×{stitched.Height}，已复制到剪贴板（可直接 Ctrl+V）并存入图库！", ToolTipIcon.Info);
-                if (saved != null)
-                {
-                    // Open Pin preview or keep ready in clipboard
-                }
             }
         };
         win.Show();
@@ -381,6 +483,14 @@ public partial class App : System.Windows.Application
         bar.Show();
     }
 
+    private async Task RunOcrAndTranslateAndDisposeAsync(Bitmap ownedBitmap, Rect anchorRect, bool saveToGallery)
+    {
+        using (ownedBitmap)
+        {
+            await RunOcrAndTranslateAsync(ownedBitmap, anchorRect, saveToGallery);
+        }
+    }
+
     private async Task RunOcrAndTranslateAsync(Bitmap bitmap, Rect anchorRect, bool saveToGallery)
     {
         using var copy = (Bitmap)bitmap.Clone();
@@ -415,11 +525,11 @@ public partial class App : System.Windows.Application
         var ocrMs = ocrOut.ElapsedMs;
 
         if (!string.IsNullOrWhiteSpace(ocrText))
-            System.Windows.Clipboard.SetText(ocrText);
+            BitmapHelper.SafeSetClipboardText(ocrText);
 
         var popup = CreateNewPopup(anchorRect);
         popup.SetLoading($"📝 OCR 完成 ({ocrMs}ms)", copy);
-        popup.ShowResult(new Models.TranslationResult
+        popup.ShowResult(new TranslationResult
         {
             OriginalText = ocrText,
             TranslatedText = string.IsNullOrWhiteSpace(ocrText) ? "（未识别到文字）" : "✅ 已自动复制识别到的文字到剪贴板！",
@@ -432,14 +542,23 @@ public partial class App : System.Windows.Application
         popup.Activate();
     }
 
+    private Rect GetCursorAnchorDipRect()
+    {
+        NativeMethods.GetCursorPos(out var pt);
+        double dpi = NativeMethods.GetSystemDpiScale();
+        return new Rect(pt.X / dpi, pt.Y / dpi, 10, 10);
+    }
+
     private async Task TranslateSelectionAsync()
     {
         string prevClip = "";
         try { if (System.Windows.Clipboard.ContainsText()) prevClip = System.Windows.Clipboard.GetText(); } catch { }
 
+        // Brief wait so user begins lifting Alt/Shift/Win, then release modifiers & send Ctrl+C
+        await Task.Delay(70);
         try { System.Windows.Clipboard.Clear(); } catch { }
         NativeMethods.SendCtrlC();
-        await Task.Delay(120);
+        await Task.Delay(140);
 
         string selected = "";
         try { if (System.Windows.Clipboard.ContainsText()) selected = System.Windows.Clipboard.GetText().Trim(); } catch { }
@@ -447,25 +566,28 @@ public partial class App : System.Windows.Application
         if (string.IsNullOrWhiteSpace(selected))
         {
             if (!string.IsNullOrEmpty(prevClip))
-                try { System.Windows.Clipboard.SetText(prevClip); } catch { }
+                BitmapHelper.SafeSetClipboardText(prevClip);
             return;
         }
 
-        NativeMethods.GetCursorPos(out var pt);
-        var anchor = new Rect(pt.X * 0.75, pt.Y * 0.75, 10, 10);
+        // Prevent Clipboard Monitor from firing a second duplicate popup
+        _lastClipboardText = selected;
+        BitmapHelper.MarkInternalClipboardText(selected);
+
+        var anchor = GetCursorAnchorDipRect();
         var popup = CreateNewPopup(anchor);
         popup.SetLoading("⚡ 正在极速翻译划词...");
         popup.Show();
         popup.Activate();
 
-        var result = await _translate.TranslateAsync(selected, 0);
+        var result = await _translate.TranslateAsync(selected, 0, popup.SelectedSourceLang, popup.SelectedTargetLang);
         if (popup.IsLoaded)
             popup.ShowResult(result);
     }
 
     private void InitClipboardMonitor()
     {
-        try { if (System.Windows.Clipboard.ContainsText()) _lastClipboardText = System.Windows.Clipboard.GetText(); } catch { }
+        try { if (System.Windows.Clipboard.ContainsText()) _lastClipboardText = System.Windows.Clipboard.GetText().Trim(); } catch { }
         _clipTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(650) };
         _clipTimer.Tick += async (_, _) =>
         {
@@ -474,20 +596,19 @@ public partial class App : System.Windows.Application
             {
                 if (!System.Windows.Clipboard.ContainsText()) return;
                 var txt = System.Windows.Clipboard.GetText().Trim();
-                if (string.IsNullOrWhiteSpace(txt) || txt == _lastClipboardText || txt.Length > 800) return;
+                if (string.IsNullOrWhiteSpace(txt) || txt == _lastClipboardText || txt == BitmapHelper.LastInternalClipboardText || txt.Length > 800) return;
                 _lastClipboardText = txt;
 
                 // Only auto-popup when copied text contains English letters
                 if (!txt.Any(c => (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'))) return;
 
-                NativeMethods.GetCursorPos(out var pt);
-                var anchor = new Rect(pt.X * 0.75, pt.Y * 0.75, 10, 10);
+                var anchor = GetCursorAnchorDipRect();
                 var popup = CreateNewPopup(anchor);
                 popup.SetLoading("📋 剪贴板监听 · 正在翻译...");
                 popup.Show();
                 popup.Activate();
 
-                var result = await _translate.TranslateAsync(txt, 0);
+                var result = await _translate.TranslateAsync(txt, 0, popup.SelectedSourceLang, popup.SelectedTargetLang);
                 if (popup.IsLoaded)
                     popup.ShowResult(result);
             }
@@ -496,15 +617,31 @@ public partial class App : System.Windows.Application
         _clipTimer.Start();
     }
 
+    private void OpenPinWindowAndDispose(Bitmap ownedBitmap, double left, double top)
+    {
+        using (ownedBitmap)
+        {
+            OpenPinWindow(ownedBitmap, left, top);
+        }
+    }
+
     private void OpenPinWindow(Bitmap bitmap, double left, double top)
     {
         var pin = new PinWindow(
             bitmap, left, top,
-            onTranslate: bmp => _ = RunOcrAndTranslateAsync(bmp, new Rect(left, top, 200, 100), saveToGallery: false),
-            onAnnotate: bmp => OpenAnnotateWindow(bmp));
+            onTranslate: bmp => _ = RunOcrAndTranslateAndDisposeAsync(bmp, new Rect(left, top, 200, 100), saveToGallery: false),
+            onAnnotate: bmp => OpenAnnotateWindowAndDispose(bmp));
         _pinWindows.Add(pin);
         pin.Closed += (_, _) => _pinWindows.Remove(pin);
         pin.Show();
+    }
+
+    private void OpenAnnotateWindowAndDispose(Bitmap ownedBitmap)
+    {
+        using (ownedBitmap)
+        {
+            OpenAnnotateWindow(ownedBitmap);
+        }
     }
 
     private void OpenAnnotateWindow(Bitmap bitmap)
@@ -512,7 +649,7 @@ public partial class App : System.Windows.Application
         var win = new AnnotateWindow(
             bitmap,
             _settings.Current.ToolbarKeys,
-            onPin: bmp => OpenPinWindow(bmp, 120, 120),
+            onPin: bmp => OpenPinWindowAndDispose(bmp, 120, 120),
             onSavedOrCopied: bmp =>
             {
                 if (_settings.Current.CopyAutoSave) _gallery.SaveScreenshot(bmp);
@@ -526,14 +663,8 @@ public partial class App : System.Windows.Application
         if (_recorder.IsActive)
             _ = _recorder.StopAndSaveAsync();
 
-        if (_hotkeyHost != null)
-        {
-            NativeMethods.UnregisterHotKey(_hotkeyHost.Handle, HOTKEY_SCREENSHOT);
-            NativeMethods.UnregisterHotKey(_hotkeyHost.Handle, HOTKEY_TOOLBAR);
-            NativeMethods.UnregisterHotKey(_hotkeyHost.Handle, HOTKEY_SELECTION);
-            NativeMethods.UnregisterHotKey(_hotkeyHost.Handle, HOTKEY_MAIN);
-            _hotkeyHost.Dispose();
-        }
+        UnregisterAllHotkeys();
+        _hotkeyHost?.Dispose();
         _trayIcon.Visible = false;
         _trayIcon.Dispose();
         _mainWindow.AllowClose = true;

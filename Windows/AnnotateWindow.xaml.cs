@@ -24,6 +24,8 @@ public partial class AnnotateWindow : Window
     private System.Windows.Point _startPt;
     private UIElement? _activeShape;
     private Polyline? _activePolyline;
+    private Rect _activeMosaicRect;
+    private long _lastMosaicTickMs;
     private bool _drawing;
     private int _stepCounter = 1;
 
@@ -57,6 +59,12 @@ public partial class AnnotateWindow : Window
 
     private void DrawCanvas_MouseDown(object sender, MouseButtonEventArgs e)
     {
+        if (Keyboard.FocusedElement is System.Windows.Controls.TextBox)
+        {
+            Keyboard.ClearFocus();
+            return;
+        }
+
         _startPt = e.GetPosition(DrawCanvas);
 
         if (ToolColorPick.IsChecked == true)
@@ -65,23 +73,25 @@ public partial class AnnotateWindow : Window
             int py = Math.Clamp((int)(_startPt.Y * _sourceBitmap.Height / Math.Max(1, DrawCanvas.Height)), 0, _sourceBitmap.Height - 1);
             var c = _sourceBitmap.GetPixel(px, py);
             var hex = $"#{c.R:X2}{c.G:X2}{c.B:X2}";
-            System.Windows.Clipboard.SetText(hex);
+            BitmapHelper.SafeSetClipboardText(hex);
             StatusText.Text = $"💧 已取色并复制 HEX：{hex}  (RGB: {c.R}, {c.G}, {c.B})";
             return;
         }
 
         if (ToolNumber.IsChecked == true)
         {
+            var col = CurrentColor();
             var badge = new Border
             {
+                Tag = "StepNumber",
                 Width = 26,
                 Height = 26,
                 CornerRadius = new CornerRadius(13),
-                Background = CurrentBrush(),
+                Background = new SolidColorBrush(col),
                 Child = new TextBlock
                 {
                     Text = (_stepCounter++).ToString(),
-                    Foreground = System.Windows.Media.Brushes.White,
+                    Foreground = col.R > 220 && col.G > 220 ? System.Windows.Media.Brushes.Black : System.Windows.Media.Brushes.White,
                     FontWeight = FontWeights.Bold,
                     FontSize = 13,
                     HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
@@ -109,10 +119,21 @@ public partial class AnnotateWindow : Window
                 Padding = new Thickness(4, 2, 4, 2),
                 CaretBrush = System.Windows.Media.Brushes.White
             };
+            tb.PreviewKeyDown += (_, ke) =>
+            {
+                if (ke.Key == Key.Enter || ke.Key == Key.Escape)
+                {
+                    ke.Handled = true;
+                    if (ke.Key == Key.Escape) tb.Text = "";
+                    Keyboard.ClearFocus();
+                }
+            };
             tb.LostFocus += (_, _) =>
             {
                 tb.BorderThickness = new Thickness(0);
                 tb.Background = System.Windows.Media.Brushes.Transparent;
+                tb.IsHitTestVisible = false;
+                if (string.IsNullOrWhiteSpace(tb.Text)) DrawCanvas.Children.Remove(tb);
             };
             Canvas.SetLeft(tb, _startPt.X);
             Canvas.SetTop(tb, _startPt.Y - 12);
@@ -155,19 +176,16 @@ public partial class AnnotateWindow : Window
         }
         else if (ToolArrow.IsChecked == true)
         {
-            var line = new Line
+            var brush = CurrentBrush();
+            var path = new System.Windows.Shapes.Path
             {
-                Stroke = CurrentBrush(),
-                StrokeThickness = 3.5,
-                StrokeEndLineCap = PenLineCap.Triangle,
-                X1 = _startPt.X,
-                Y1 = _startPt.Y,
-                X2 = _startPt.X,
-                Y2 = _startPt.Y
+                Fill = brush,
+                Stroke = brush,
+                StrokeThickness = 1
             };
-            DrawCanvas.Children.Add(line);
-            _activeShape = line;
-            _history.Push(line);
+            DrawCanvas.Children.Add(path);
+            _activeShape = path;
+            _history.Push(path);
         }
         else if (ToolPen.IsChecked == true || ToolHighlight.IsChecked == true)
         {
@@ -191,16 +209,12 @@ public partial class AnnotateWindow : Window
         }
         else if (ToolMosaic.IsChecked == true)
         {
-            var rect = new System.Windows.Shapes.Rectangle
-            {
-                Fill = new SolidColorBrush(System.Windows.Media.Color.FromArgb(245, 30, 41, 59)),
-                Stroke = System.Windows.Media.Brushes.Transparent
-            };
-            Canvas.SetLeft(rect, _startPt.X);
-            Canvas.SetTop(rect, _startPt.Y);
-            DrawCanvas.Children.Add(rect);
-            _activeShape = rect;
-            _history.Push(rect);
+            var img = new System.Windows.Controls.Image { Stretch = Stretch.Fill };
+            Canvas.SetLeft(img, _startPt.X);
+            Canvas.SetTop(img, _startPt.Y);
+            DrawCanvas.Children.Add(img);
+            _activeShape = img;
+            _history.Push(img);
         }
     }
 
@@ -208,6 +222,8 @@ public partial class AnnotateWindow : Window
     {
         if (!_drawing) return;
         var pt = e.GetPosition(DrawCanvas);
+        pt.X = Math.Clamp(pt.X, 0, DrawCanvas.Width);
+        pt.Y = Math.Clamp(pt.Y, 0, DrawCanvas.Height);
 
         if (_activeShape is System.Windows.Shapes.Rectangle rect)
         {
@@ -223,14 +239,32 @@ public partial class AnnotateWindow : Window
             ell.Width = Math.Abs(pt.X - _startPt.X);
             ell.Height = Math.Abs(pt.Y - _startPt.Y);
         }
-        else if (_activeShape is Line line)
+        else if (_activeShape is System.Windows.Shapes.Path arrowPath)
         {
-            line.X2 = pt.X;
-            line.Y2 = pt.Y;
+            arrowPath.Data = BuildCleanArrowGeometry(_startPt, pt, 3.4);
         }
         else if (_activePolyline != null)
         {
             _activePolyline.Points.Add(pt);
+        }
+        else if (_activeShape is System.Windows.Controls.Image mosaicImg)
+        {
+            double x = Math.Min(_startPt.X, pt.X);
+            double y = Math.Min(_startPt.Y, pt.Y);
+            double w = Math.Max(4, Math.Abs(pt.X - _startPt.X));
+            double h = Math.Max(4, Math.Abs(pt.Y - _startPt.Y));
+            Canvas.SetLeft(mosaicImg, x);
+            Canvas.SetTop(mosaicImg, y);
+            mosaicImg.Width = w;
+            mosaicImg.Height = h;
+            _activeMosaicRect = new Rect(x, y, w, h);
+
+            long now = Environment.TickCount64;
+            if (now - _lastMosaicTickMs >= 24)
+            {
+                _lastMosaicTickMs = now;
+                mosaicImg.Source = CreateRealMosaicTile(x, y, w, h);
+            }
         }
     }
 
@@ -239,27 +273,96 @@ public partial class AnnotateWindow : Window
         if (!_drawing) return;
         _drawing = false;
         DrawCanvas.ReleaseMouseCapture();
+
+        if (_activeShape is System.Windows.Controls.Image mosaicImg && _activeMosaicRect.Width >= 4 && _activeMosaicRect.Height >= 4)
+        {
+            mosaicImg.Source = CreateRealMosaicTile(_activeMosaicRect.X, _activeMosaicRect.Y, _activeMosaicRect.Width, _activeMosaicRect.Height);
+        }
         _activeShape = null;
         _activePolyline = null;
+        _activeMosaicRect = Rect.Empty;
+    }
+
+    private static Geometry BuildCleanArrowGeometry(System.Windows.Point p1, System.Windows.Point p2, double thickness)
+    {
+        var vec = p2 - p1;
+        double len = vec.Length;
+        if (len < 4) return Geometry.Empty;
+
+        vec.Normalize();
+        var perp = new Vector(-vec.Y, vec.X);
+
+        double headLen = Math.Min(len * 0.55, 11 + thickness * 2.5);
+        double headHalfW = 5 + thickness * 1.4;
+        double tailHalfW = Math.Max(1.0, thickness * 0.35);
+        double neckHalfW = Math.Max(1.8, thickness * 0.65);
+
+        var neckPt = p2 - vec * headLen;
+        var fig = new PathFigure { StartPoint = p1 + perp * tailHalfW, IsClosed = true, IsFilled = true };
+        fig.Segments.Add(new LineSegment(neckPt + perp * neckHalfW, true));
+        fig.Segments.Add(new LineSegment(neckPt + perp * headHalfW, true));
+        fig.Segments.Add(new LineSegment(p2, true));
+        fig.Segments.Add(new LineSegment(neckPt - perp * headHalfW, true));
+        fig.Segments.Add(new LineSegment(neckPt - perp * neckHalfW, true));
+        fig.Segments.Add(new LineSegment(p1 - perp * tailHalfW, true));
+
+        return new PathGeometry(new[] { fig });
+    }
+
+    private BitmapSource CreateRealMosaicTile(double canvasX, double canvasY, double canvasW, double canvasH)
+    {
+        double sx = _sourceBitmap.Width / Math.Max(1.0, DrawCanvas.Width);
+        double sy = _sourceBitmap.Height / Math.Max(1.0, DrawCanvas.Height);
+        int px = Math.Clamp((int)Math.Round(canvasX * sx), 0, _sourceBitmap.Width - 1);
+        int py = Math.Clamp((int)Math.Round(canvasY * sy), 0, _sourceBitmap.Height - 1);
+        int pw = Math.Clamp((int)Math.Round(canvasW * sx), 2, _sourceBitmap.Width - px);
+        int ph = Math.Clamp((int)Math.Round(canvasH * sy), 2, _sourceBitmap.Height - py);
+
+        int blockSize = 12;
+        int smallW = Math.Max(1, pw / blockSize);
+        int smallH = Math.Max(1, ph / blockSize);
+
+        using var crop = BitmapHelper.CropBitmap(_sourceBitmap, new System.Drawing.Rectangle(px, py, pw, ph));
+        using var tiny = new Bitmap(smallW, smallH);
+        using (var g1 = Graphics.FromImage(tiny))
+        {
+            g1.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.Bilinear;
+            g1.DrawImage(crop, 0, 0, smallW, smallH);
+        }
+        using var pixelated = new Bitmap(pw, ph);
+        using (var g2 = Graphics.FromImage(pixelated))
+        {
+            g2.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
+            g2.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+            g2.DrawImage(tiny, 0, 0, pw, ph);
+        }
+        return BitmapHelper.ToBitmapSource(pixelated);
     }
 
     private void Undo_Click(object sender, RoutedEventArgs e)
     {
-        if (_history.Count > 0)
+        while (_history.Count > 0)
         {
             var el = _history.Pop();
-            DrawCanvas.Children.Remove(el);
+            if (el is Border b && Equals(b.Tag, "StepNumber") && _stepCounter > 1)
+                _stepCounter--;
+            if (DrawCanvas.Children.Contains(el))
+            {
+                DrawCanvas.Children.Remove(el);
+                break;
+            }
         }
     }
 
     private Bitmap RenderAnnotatedBitmap()
     {
         Keyboard.ClearFocus();
+        DrawCanvas.UpdateLayout();
         var size = new System.Windows.Size(DrawCanvas.Width, DrawCanvas.Height);
         DrawCanvas.Measure(size);
         DrawCanvas.Arrange(new Rect(size));
 
-        var rtb = new RenderTargetBitmap((int)size.Width, (int)size.Height, 96, 96, PixelFormats.Pbgra32);
+        var rtb = new RenderTargetBitmap(Math.Max(1, (int)Math.Round(size.Width)), Math.Max(1, (int)Math.Round(size.Height)), 96, 96, PixelFormats.Pbgra32);
         rtb.Render(DrawCanvas);
 
         var encoder = new PngBitmapEncoder();
@@ -296,10 +399,10 @@ public partial class AnnotateWindow : Window
     {
         if (string.IsNullOrWhiteSpace(configured)) return false;
         var s = configured.Trim().ToUpperInvariant();
+        if (s is "ENTER" or "RETURN")
+            return pressed == Key.Return || pressed == Key.Enter;
         if (s.Length == 1 && char.IsDigit(s[0]))
             return pressed.ToString() == "D" + s || pressed.ToString() == "NumPad" + s;
-        if (s.Length == 1 && char.IsLetter(s[0]))
-            return pressed.ToString().Equals(s, StringComparison.OrdinalIgnoreCase);
         return pressed.ToString().Equals(s, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -307,21 +410,23 @@ public partial class AnnotateWindow : Window
     {
         if (Keyboard.FocusedElement is System.Windows.Controls.TextBox) return;
 
-        if (e.Key == Key.Escape) { Close(); return; }
-        if (e.Key == Key.Z && Keyboard.Modifiers == ModifierKeys.Control) { Undo_Click(sender, e); return; }
+        var actualKey = e.Key == Key.ImeProcessed ? e.ImeProcessedKey : (e.Key == Key.System ? e.SystemKey : e.Key);
 
-        if (MatchKey(e.Key, _keys.Rectangle)) ToolRect.IsChecked = true;
-        else if (MatchKey(e.Key, _keys.Ellipse)) ToolEllipse.IsChecked = true;
-        else if (MatchKey(e.Key, _keys.Arrow)) ToolArrow.IsChecked = true;
-        else if (MatchKey(e.Key, _keys.Brush)) ToolPen.IsChecked = true;
-        else if (MatchKey(e.Key, _keys.Mosaic)) ToolMosaic.IsChecked = true;
-        else if (MatchKey(e.Key, _keys.Text)) ToolText.IsChecked = true;
-        else if (MatchKey(e.Key, _keys.Highlight)) ToolHighlight.IsChecked = true;
-        else if (MatchKey(e.Key, _keys.NumberStep)) ToolNumber.IsChecked = true;
-        else if (MatchKey(e.Key, _keys.ColorPicker)) ToolColorPick.IsChecked = true;
-        else if (MatchKey(e.Key, _keys.CopyClipboard)) Copy_Click(sender, e);
-        else if (MatchKey(e.Key, _keys.SaveAs)) Save_Click(sender, e);
-        else if (MatchKey(e.Key, _keys.Pin)) Pin_Click(sender, e);
+        if (actualKey == Key.Escape) { Close(); return; }
+        if (actualKey == Key.Z && Keyboard.Modifiers == ModifierKeys.Control) { Undo_Click(sender, e); return; }
+
+        if (MatchKey(actualKey, _keys.Rectangle)) ToolRect.IsChecked = true;
+        else if (MatchKey(actualKey, _keys.Ellipse)) ToolEllipse.IsChecked = true;
+        else if (MatchKey(actualKey, _keys.Arrow)) ToolArrow.IsChecked = true;
+        else if (MatchKey(actualKey, _keys.Brush)) ToolPen.IsChecked = true;
+        else if (MatchKey(actualKey, _keys.Mosaic)) ToolMosaic.IsChecked = true;
+        else if (MatchKey(actualKey, _keys.Text)) ToolText.IsChecked = true;
+        else if (MatchKey(actualKey, _keys.Highlight)) ToolHighlight.IsChecked = true;
+        else if (MatchKey(actualKey, _keys.NumberStep)) ToolNumber.IsChecked = true;
+        else if (MatchKey(actualKey, _keys.ColorPicker)) ToolColorPick.IsChecked = true;
+        else if (MatchKey(actualKey, _keys.CopyClipboard)) Copy_Click(sender, e);
+        else if (MatchKey(actualKey, _keys.SaveAs)) Save_Click(sender, e);
+        else if (MatchKey(actualKey, _keys.Pin)) Pin_Click(sender, e);
     }
 
     protected override void OnClosed(EventArgs e)

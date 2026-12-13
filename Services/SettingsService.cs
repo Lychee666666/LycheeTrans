@@ -78,15 +78,17 @@ public class SettingsService
         {
             using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true);
             if (key == null) return;
+            // Clean up legacy SnapTrans startup key to avoid duplicate autostart entries
+            key.DeleteValue("SnapTrans", false);
             if (enable)
             {
                 var exePath = Environment.ProcessPath;
                 if (!string.IsNullOrEmpty(exePath))
-                    key.SetValue("SnapTrans", $"\"{exePath}\" --minimized");
+                    key.SetValue("LycheeTrans", $"\"{exePath}\" --minimized");
             }
             else
             {
-                key.DeleteValue("SnapTrans", false);
+                key.DeleteValue("LycheeTrans", false);
             }
         }
         catch { }

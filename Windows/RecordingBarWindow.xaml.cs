@@ -104,7 +104,7 @@ public partial class RecordingBarWindow : Window
         // Brief yield so countdown disc vanishes completely before first captured frame!
         await Task.Delay(120);
 
-        var (started, msg) = _recorder.StartRecording(_pixelRect, _micEnabled, _micName, _saveDir);
+        var (started, msg) = await _recorder.StartRecordingAsync(_pixelRect, _micEnabled, _micName, _saveDir);
         if (!started)
         {
             _borderWindow.Close();
@@ -112,6 +112,9 @@ public partial class RecordingBarWindow : Window
             System.Windows.MessageBox.Show(msg, "录屏启动失败", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
+
+        if (_recorder.MicFellBackToMuted)
+            MicBadge.Text = "🔇 麦克风不可用(仅画面)";
 
         _recordingStarted = true;
         RecDot.Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(255, 69, 58));
@@ -138,7 +141,7 @@ public partial class RecordingBarWindow : Window
         }
         else
         {
-            if (_recorder.Resume())
+            if (await _recorder.ResumeAsync())
             {
                 _sw.Start();
                 RecDot.Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(255, 69, 58));
@@ -185,6 +188,8 @@ public partial class RecordingBarWindow : Window
 
         if (!string.IsNullOrWhiteSpace(outPath) && File.Exists(outPath))
             RecordingSaved?.Invoke(outPath);
+        else
+            System.Windows.MessageBox.Show("录屏视频合成或保存失败（可能录制时长过短或保存目录无写入权限）。", "录屏保存失败", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
     private void Border_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)

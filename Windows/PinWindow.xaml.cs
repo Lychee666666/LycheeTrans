@@ -30,8 +30,9 @@ public partial class PinWindow : Window
         _onAnnotate = onAnnotate;
 
         PinImage.Source = BitmapHelper.ToBitmapSource(_bitmap);
-        _baseWidth = Math.Max(80, Math.Min(1200, _bitmap.Width * 0.75));
-        _baseHeight = Math.Max(40, Math.Min(800, _bitmap.Height * 0.75));
+        double dpi = NativeMethods.GetSystemDpiScale();
+        _baseWidth = Math.Max(80, Math.Min(1200, _bitmap.Width / dpi));
+        _baseHeight = Math.Max(40, Math.Min(800, _bitmap.Height / dpi));
         Width = _baseWidth + 4;
         Height = _baseHeight + 4;
         Left = left;
@@ -41,7 +42,7 @@ public partial class PinWindow : Window
     private void Border_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (e.ClickCount == 2) { Close(); return; }
-        DragMove();
+        try { DragMove(); } catch { }
     }
 
     private void Window_MouseWheel(object sender, MouseWheelEventArgs e)

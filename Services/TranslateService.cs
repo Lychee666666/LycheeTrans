@@ -25,6 +25,7 @@ public class TranslateService
     {
         _settings = settings;
         _dict = dict;
+        _dict.DictionariesChanged += ClearCaches;
 
         var handler = new SocketsHttpHandler
         {
@@ -46,6 +47,12 @@ public class TranslateService
             }
             catch { }
         });
+    }
+
+    public void ClearCaches()
+    {
+        _cache.Clear();
+        _wordCache.Clear();
     }
 
     public static string DetectLanguage(string text)

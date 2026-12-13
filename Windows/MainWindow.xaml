@@ -85,13 +85,17 @@
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <DockPanel Grid.Row="0" Margin="0,0,0,12">
-                    <StackPanel>
+                <Grid Grid.Row="0" Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Margin="0,0,12,0">
                         <TextBlock Text="查词与实时翻译" FontSize="20" FontWeight="Bold"/>
-                        <TextBlock Text="支持本地词典 0ms 秒查与有道/AI 整段翻译 · 回车查询，Shift+Enter 换行" Foreground="{StaticResource TextSecondary}" FontSize="12.5" Margin="0,3,0,0"/>
+                        <TextBlock Text="支持本地词典 0ms 秒查与有道/AI 整段翻译 · 回车查询，Shift+Enter 换行" Foreground="{StaticResource TextSecondary}" FontSize="12.5" Margin="0,3,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                        <ComboBox x:Name="CmbMainSrcLang" Width="105" Margin="0,0,6,0" SelectedIndex="0">
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <ComboBox x:Name="CmbMainSrcLang" Width="100" Margin="0,0,6,0" SelectedIndex="0">
                             <ComboBoxItem Content="自动检测" Tag="auto"/>
                             <ComboBoxItem Content="英语" Tag="en"/>
                             <ComboBoxItem Content="简体中文" Tag="zh"/>
@@ -102,7 +106,7 @@
                             <ComboBoxItem Content="俄语" Tag="ru"/>
                         </ComboBox>
                         <TextBlock Text="→" VerticalAlignment="Center" Foreground="#71717A" Margin="0,0,6,0"/>
-                        <ComboBox x:Name="CmbMainTgtLang" Width="105" Margin="0,0,10,0" SelectedIndex="0">
+                        <ComboBox x:Name="CmbMainTgtLang" Width="100" Margin="0,0,10,0" SelectedIndex="0">
                             <ComboBoxItem Content="简体中文" Tag="zh"/>
                             <ComboBoxItem Content="英语" Tag="en"/>
                             <ComboBoxItem Content="日语" Tag="ja"/>
@@ -111,9 +115,9 @@
                             <ComboBoxItem Content="德语" Tag="de"/>
                             <ComboBoxItem Content="俄语" Tag="ru"/>
                         </ComboBox>
-                        <Button Content="🔍 立即翻译" Click="BtnManualTranslate_Click" Style="{StaticResource PrimaryButton}" Padding="18,8"/>
+                        <Button Content="🔍 立即翻译" Click="BtnManualTranslate_Click" Style="{StaticResource PrimaryButton}" Padding="16,8"/>
                     </StackPanel>
-                </DockPanel>
+                </Grid>
 
                 <Border Grid.Row="1" Style="{StaticResource SettingsCard}" Padding="10" Margin="0,0,0,12">
                     <TextBox x:Name="InputQueryBox" Background="Transparent" Foreground="{StaticResource TextPrimary}" CaretBrush="#38BDF8"
@@ -147,17 +151,21 @@
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <DockPanel Grid.Row="0" Margin="0,0,0,14">
-                    <StackPanel>
+                <Grid Grid.Row="0" Margin="0,0,0,14">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Margin="0,0,12,0">
                         <TextBlock Text="截图图库" FontSize="20" FontWeight="Bold"/>
-                        <TextBlock x:Name="GallerySubtitle" Text="自动保存你的历史截图，随时一键 Ctrl+V 复制、贴图、重译或清理" Foreground="{StaticResource TextSecondary}" FontSize="12.5" Margin="0,3,0,0"/>
+                        <TextBlock x:Name="GallerySubtitle" Text="自动保存你的历史截图，随时一键 Ctrl+V 复制、贴图、重译或清理" Foreground="{StaticResource TextSecondary}" FontSize="12.5" Margin="0,3,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button Content="📁 更改图库位置" Click="BtnBrowseGallery_Click" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0"/>
                         <Button Content="📂 打开图库文件夹" Click="BtnOpenGalleryFolder_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0"/>
                         <Button Content="🗑 清空全部截图" Click="BtnClearGallery_Click" Style="{StaticResource DangerButton}"/>
                     </StackPanel>
-                </DockPanel>
+                </Grid>
 
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                     <ItemsControl x:Name="GalleryItemsControl">
@@ -198,16 +206,20 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <DockPanel Grid.Row="0" Margin="0,0,0,12">
-                    <StackPanel>
+                <Grid Grid.Row="0" Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Margin="0,0,12,0">
                         <TextBlock Text="生词本与打印背诵" FontSize="20" FontWeight="Bold"/>
-                        <TextBlock Text="自动整理截图/划词查过的生词，支持 A4 三种专业背诵排版直接打印" Foreground="{StaticResource TextSecondary}" FontSize="12.5" Margin="0,3,0,0"/>
+                        <TextBlock Text="自动整理截图/划词查过的生词，支持 A4 三种专业背诵排版直接打印" Foreground="{StaticResource TextSecondary}" FontSize="12.5" Margin="0,3,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button Content="✓ 切换已掌握" Click="BtnToggleMastered_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0"/>
                         <Button Content="🗑 删除选中" Click="BtnDeleteVocab_Click" Style="{StaticResource DangerButton}"/>
                     </StackPanel>
-                </DockPanel>
+                </Grid>
 
                 <DockPanel Grid.Row="1" Margin="0,0,0,10">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -335,63 +347,93 @@
             <!-- PAGE 5: Hotkeys (Global + Toolbar Shortcuts) -->
             <ScrollViewer x:Name="PageHotkeys" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="0,0,10,0">
-                    <DockPanel Margin="0,0,0,14">
-                        <StackPanel>
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Margin="0,0,14,0">
                             <TextBlock Text="快捷键设置" FontSize="20" FontWeight="Bold"/>
-                            <TextBlock Text="点一下下方快捷键框，直接按下新组合键即可录制（也可直接输入如 Win+Shift+A）；改完点击右上角「保存并生效」" Foreground="{StaticResource TextSecondary}" FontSize="12.5" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                            <TextBlock Text="点击下方任意快捷键框后，直接按下新组合键（如 Alt+Z / Ctrl+Shift+A / F2）即自动保存并立即生效 · 按 Esc 取消，按 Backspace 清空" Foreground="{StaticResource TextSecondary}" FontSize="12.5" Margin="0,3,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button Content="↺ 恢复默认" Click="BtnResetHotkeys_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0"/>
-                            <Button Content="💾 保存并生效" Click="BtnSaveAllSettings_Click" Style="{StaticResource PrimaryButton}"/>
+                            <Button Content="💾 保存并重载" Click="BtnSaveAllSettings_Click" Style="{StaticResource PrimaryButton}"/>
                         </StackPanel>
-                    </DockPanel>
+                    </Grid>
+
+                    <!-- Top Live Status Banner (ALWAYS visible without scrolling!) -->
+                    <Border x:Name="HotkeyStatusBanner" Background="#1A30D158" BorderBrush="#4030D158" BorderThickness="1" CornerRadius="10" Padding="13,9" Margin="0,0,0,12">
+                        <TextBlock x:Name="HotkeyStatusText" Text="✅ 所有全局快捷键已注册并生效" Foreground="#30D158" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    </Border>
 
                     <!-- One-click Windows Win+Shift+S Takeover Card -->
                     <Border Style="{StaticResource SettingsCard}" BorderBrush="#1D4ED8">
-                        <DockPanel>
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button x:Name="BtnTakeoverWinShiftS" Content="🚀 一键接管 Win+Shift+S" Click="BtnTakeoverWinShiftS_Click" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0"/>
-                                <Button x:Name="BtnRestoreWinShiftS" Content="↩ 恢复系统默认" Click="BtnRestoreWinShiftS_Click" Style="{StaticResource SecondaryButton}"/>
-                            </StackPanel>
-                            <StackPanel Margin="0,0,14,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,14,0">
                                 <TextBlock Text="一键替换 Windows 自带 Win + Shift + S 截屏" FontSize="14" FontWeight="SemiBold" Foreground="#38BDF8"/>
                                 <TextBlock x:Name="WinShiftSStatusText" Text="检测系统状态中..." Foreground="#CBD5E1" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"/>
                             </StackPanel>
-                        </DockPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="BtnTakeoverWinShiftS" Content="🚀 一键接管 Win+Shift+S" Click="BtnTakeoverWinShiftS_Click" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0"/>
+                                <Button x:Name="BtnRestoreWinShiftS" Content="↩ 恢复系统默认" Click="BtnRestoreWinShiftS_Click" Style="{StaticResource SecondaryButton}"/>
+                            </StackPanel>
+                        </Grid>
                     </Border>
 
                     <!-- Global Hotkeys Card -->
                     <Border Style="{StaticResource SettingsCard}">
                         <StackPanel>
-                            <TextBlock Text="全局快捷键" FontSize="14.5" FontWeight="SemiBold" Foreground="#38BDF8" Margin="0,0,0,12"/>
+                            <TextBlock Text="全局快捷键（点击输入框直接按键录制，松手自动生效）" FontSize="14.5" FontWeight="SemiBold" Foreground="#38BDF8" Margin="0,0,0,12"/>
                             <Grid>
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="155"/>
-                                    <ColumnDefinition Width="195"/>
+                                    <ColumnDefinition Width="148"/>
+                                    <ColumnDefinition Width="170"/>
+                                    <ColumnDefinition Width="34"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" MinHeight="44"/>
-                                    <RowDefinition Height="Auto" MinHeight="44"/>
-                                    <RowDefinition Height="Auto" MinHeight="44"/>
-                                    <RowDefinition Height="Auto" MinHeight="44"/>
+                                    <RowDefinition Height="Auto" MinHeight="48"/>
+                                    <RowDefinition Height="Auto" MinHeight="48"/>
+                                    <RowDefinition Height="Auto" MinHeight="48"/>
+                                    <RowDefinition Height="Auto" MinHeight="48"/>
                                 </Grid.RowDefinitions>
 
                                 <TextBlock Grid.Row="0" Grid.Column="0" Text="极速截图翻译：" VerticalAlignment="Center"/>
-                                <TextBox x:Name="TxtScreenshotHotkey" Grid.Row="0" Grid.Column="1" Style="{StaticResource ModernTextBox}" Margin="0,5" TextAlignment="Center" FontWeight="SemiBold" Cursor="Hand" ToolTip="点击后直接按新快捷键，或手动输入（如 Win+Shift+S）" GotFocus="HotkeyBox_GotFocus" LostFocus="HotkeyBox_LostFocus" PreviewKeyDown="GlobalHotkeyBox_PreviewKeyDown"/>
-                                <TextBlock Grid.Row="0" Grid.Column="2" Text="框选后自动翻译并复制截图到剪贴板" Foreground="#94A3B8" VerticalAlignment="Center" Margin="14,4,0,4" FontSize="12" TextWrapping="Wrap"/>
+                                <TextBox x:Name="TxtScreenshotHotkey" Grid.Row="0" Grid.Column="1" Style="{StaticResource ModernTextBox}" Margin="0,5" TextAlignment="Center" FontWeight="SemiBold" Cursor="Hand" IsReadOnly="True" InputMethod.IsInputMethodEnabled="False" ToolTip="点击后直接按下新组合键（如 Alt+Z / Win+Shift+S），自动立即生效" PreviewMouseLeftButtonDown="HotkeyBox_PreviewMouseLeftButtonDown" GotFocus="HotkeyBox_GotFocus" LostFocus="HotkeyBox_LostFocus" PreviewKeyDown="GlobalHotkeyBox_PreviewKeyDown"/>
+                                <Button Grid.Row="0" Grid.Column="2" Content="✕" Tag="screenshot" ToolTip="清空此快捷键" Click="BtnClearHotkey_Click" Style="{StaticResource SecondaryButton}" Padding="0" Width="26" Height="28" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <StackPanel Grid.Row="0" Grid.Column="3" VerticalAlignment="Center" Margin="10,4,0,4">
+                                    <TextBlock x:Name="StatusScreenshotHotkey" Text="✅ 已生效" Foreground="#30D158" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock Text="左键框选即极速翻译并复制 · 右键框选进入原地标注" Foreground="#71717A" FontSize="11.5" TextWrapping="Wrap"/>
+                                </StackPanel>
 
                                 <TextBlock Grid.Row="1" Grid.Column="0" Text="截屏 / 长截屏 / 录屏：" VerticalAlignment="Center"/>
-                                <TextBox x:Name="TxtToolbarCaptureHotkey" Grid.Row="1" Grid.Column="1" Style="{StaticResource ModernTextBox}" Margin="0,5" TextAlignment="Center" FontWeight="SemiBold" Cursor="Hand" ToolTip="点击后直接按新快捷键，或手动输入（如 Win+Ctrl+S）" GotFocus="HotkeyBox_GotFocus" LostFocus="HotkeyBox_LostFocus" PreviewKeyDown="GlobalHotkeyBox_PreviewKeyDown"/>
-                                <TextBlock Grid.Row="1" Grid.Column="2" Text="只截屏不翻译，顶部可切换普通截屏 / 长截屏 / 录屏（默认 Win+Shift+D）" Foreground="#94A3B8" VerticalAlignment="Center" Margin="14,4,0,4" FontSize="12" TextWrapping="Wrap"/>
+                                <TextBox x:Name="TxtToolbarCaptureHotkey" Grid.Row="1" Grid.Column="1" Style="{StaticResource ModernTextBox}" Margin="0,5" TextAlignment="Center" FontWeight="SemiBold" Cursor="Hand" IsReadOnly="True" InputMethod.IsInputMethodEnabled="False" ToolTip="点击后直接按下新组合键（如 Alt+X / Win+Shift+D），自动立即生效" PreviewMouseLeftButtonDown="HotkeyBox_PreviewMouseLeftButtonDown" GotFocus="HotkeyBox_GotFocus" LostFocus="HotkeyBox_LostFocus" PreviewKeyDown="GlobalHotkeyBox_PreviewKeyDown"/>
+                                <Button Grid.Row="1" Grid.Column="2" Content="✕" Tag="toolbar" ToolTip="清空此快捷键" Click="BtnClearHotkey_Click" Style="{StaticResource SecondaryButton}" Padding="0" Width="26" Height="28" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <StackPanel Grid.Row="1" Grid.Column="3" VerticalAlignment="Center" Margin="10,4,0,4">
+                                    <TextBlock x:Name="StatusToolbarHotkey" Text="✅ 已生效" Foreground="#30D158" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock Text="纯截屏（左键秒存、右键标注）/ 滚动长截屏 / 3 秒倒计时录屏" Foreground="#71717A" FontSize="11.5" TextWrapping="Wrap"/>
+                                </StackPanel>
 
                                 <TextBlock Grid.Row="2" Grid.Column="0" Text="划词翻译：" VerticalAlignment="Center"/>
-                                <TextBox x:Name="TxtSelectionHotkey" Grid.Row="2" Grid.Column="1" Style="{StaticResource ModernTextBox}" Margin="0,5" TextAlignment="Center" FontWeight="SemiBold" Cursor="Hand" ToolTip="点击后直接按新快捷键（如 Alt+Q）" GotFocus="HotkeyBox_GotFocus" LostFocus="HotkeyBox_LostFocus" PreviewKeyDown="GlobalHotkeyBox_PreviewKeyDown"/>
-                                <TextBlock Grid.Row="2" Grid.Column="2" Text="选中任意软件文字后按下直接弹出翻译" Foreground="#94A3B8" VerticalAlignment="Center" Margin="14,4,0,4" FontSize="12" TextWrapping="Wrap"/>
+                                <TextBox x:Name="TxtSelectionHotkey" Grid.Row="2" Grid.Column="1" Style="{StaticResource ModernTextBox}" Margin="0,5" TextAlignment="Center" FontWeight="SemiBold" Cursor="Hand" IsReadOnly="True" InputMethod.IsInputMethodEnabled="False" ToolTip="点击后直接按下新组合键（如 Alt+Q），自动立即生效" PreviewMouseLeftButtonDown="HotkeyBox_PreviewMouseLeftButtonDown" GotFocus="HotkeyBox_GotFocus" LostFocus="HotkeyBox_LostFocus" PreviewKeyDown="GlobalHotkeyBox_PreviewKeyDown"/>
+                                <Button Grid.Row="2" Grid.Column="2" Content="✕" Tag="selection" ToolTip="清空此快捷键" Click="BtnClearHotkey_Click" Style="{StaticResource SecondaryButton}" Padding="0" Width="26" Height="28" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <StackPanel Grid.Row="2" Grid.Column="3" VerticalAlignment="Center" Margin="10,4,0,4">
+                                    <TextBlock x:Name="StatusSelectionHotkey" Text="✅ 已生效" Foreground="#30D158" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock Text="选中任意软件文字后按下即刻弹出双语翻译卡片" Foreground="#71717A" FontSize="11.5" TextWrapping="Wrap"/>
+                                </StackPanel>
 
                                 <TextBlock Grid.Row="3" Grid.Column="0" Text="呼出主界面：" VerticalAlignment="Center"/>
-                                <TextBox x:Name="TxtMainHotkey" Grid.Row="3" Grid.Column="1" Style="{StaticResource ModernTextBox}" Margin="0,5" TextAlignment="Center" FontWeight="SemiBold" Cursor="Hand" ToolTip="点击后直接按新快捷键（如 Alt+W）" GotFocus="HotkeyBox_GotFocus" LostFocus="HotkeyBox_LostFocus" PreviewKeyDown="GlobalHotkeyBox_PreviewKeyDown"/>
-                                <TextBlock Grid.Row="3" Grid.Column="2" Text="快速打开图库、生词本和查词窗口" Foreground="#94A3B8" VerticalAlignment="Center" Margin="14,4,0,4" FontSize="12" TextWrapping="Wrap"/>
+                                <TextBox x:Name="TxtMainHotkey" Grid.Row="3" Grid.Column="1" Style="{StaticResource ModernTextBox}" Margin="0,5" TextAlignment="Center" FontWeight="SemiBold" Cursor="Hand" IsReadOnly="True" InputMethod.IsInputMethodEnabled="False" ToolTip="点击后直接按下新组合键（如 Alt+W），自动立即生效" PreviewMouseLeftButtonDown="HotkeyBox_PreviewMouseLeftButtonDown" GotFocus="HotkeyBox_GotFocus" LostFocus="HotkeyBox_LostFocus" PreviewKeyDown="GlobalHotkeyBox_PreviewKeyDown"/>
+                                <Button Grid.Row="3" Grid.Column="2" Content="✕" Tag="main" ToolTip="清空此快捷键" Click="BtnClearHotkey_Click" Style="{StaticResource SecondaryButton}" Padding="0" Width="26" Height="28" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <StackPanel Grid.Row="3" Grid.Column="3" VerticalAlignment="Center" Margin="10,4,0,4">
+                                    <TextBlock x:Name="StatusMainHotkey" Text="✅ 已生效" Foreground="#30D158" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock Text="快速打开图库、生词本、词典管理和查词窗口" Foreground="#71717A" FontSize="11.5" TextWrapping="Wrap"/>
+                                </StackPanel>
                             </Grid>
                         </StackPanel>
                     </Border>
@@ -399,52 +441,56 @@
                     <!-- Toolbar Single-Key Shortcuts Card (XiaoWang style) -->
                     <Border Style="{StaticResource SettingsCard}">
                         <StackPanel>
-                            <TextBlock Text="截图与标注工具栏快捷键（单键）" FontSize="14.5" FontWeight="SemiBold" Foreground="#38BDF8" Margin="0,0,0,12"/>
+                            <TextBlock Text="截图与标注工具栏快捷键（单键，按下即自动保存）" FontSize="14.5" FontWeight="SemiBold" Foreground="#38BDF8" Margin="0,0,0,12"/>
                             <UniformGrid Columns="3">
-                                <DockPanel Margin="0,4,16,4"><TextBlock Text="⬜ 矩形：" Width="88" VerticalAlignment="Center"/><TextBox x:Name="KeyRect" Style="{StaticResource ModernTextBox}" IsReadOnly="True" PreviewKeyDown="SingleKeyBox_PreviewKeyDown"/></DockPanel>
-                                <DockPanel Margin="0,4,16,4"><TextBlock Text="⭕ 椭圆：" Width="88" VerticalAlignment="Center"/><TextBox x:Name="KeyEllipse" Style="{StaticResource ModernTextBox}" IsReadOnly="True" PreviewKeyDown="SingleKeyBox_PreviewKeyDown"/></DockPanel>
-                                <DockPanel Margin="0,4,0,4"><TextBlock Text="↗ 箭头：" Width="88" VerticalAlignment="Center"/><TextBox x:Name="KeyArrow" Style="{StaticResource ModernTextBox}" IsReadOnly="True" PreviewKeyDown="SingleKeyBox_PreviewKeyDown"/></DockPanel>
+                                <DockPanel Margin="0,4,16,4"><TextBlock Text="⬜ 矩形：" Width="88" VerticalAlignment="Center"/><TextBox x:Name="KeyRect" Style="{StaticResource ModernTextBox}" IsReadOnly="True" InputMethod.IsInputMethodEnabled="False" TextAlignment="Center" PreviewKeyDown="SingleKeyBox_PreviewKeyDown"/></DockPanel>
+                                <DockPanel Margin="0,4,16,4"><TextBlock Text="⭕ 椭圆：" Width="88" VerticalAlignment="Center"/><TextBox x:Name="KeyEllipse" Style="{StaticResource ModernTextBox}" IsReadOnly="True" InputMethod.IsInputMethodEnabled="False" TextAlignment="Center" PreviewKeyDown="SingleKeyBox_PreviewKeyDown"/></DockPanel>
+                                <DockPanel Margin="0,4,0,4"><TextBlock Text="↗ 箭头：" Width="88" VerticalAlignment="Center"/><TextBox x:Name="KeyArrow" Style="{StaticResource ModernTextBox}" IsReadOnly="True" InputMethod.IsInputMethodEnabled="False" TextAlignment="Center" PreviewKeyDown="SingleKeyBox_PreviewKeyDown"/></DockPanel>
 
-                                <DockPanel Margin="0,4,16,4"><TextBlock Text="✏️ 画笔：" Width="88" VerticalAlignment="Center"/><TextBox x:Name="KeyBrush" Style="{StaticResource ModernTextBox}" IsReadOnly="True" PreviewKeyDown="SingleKeyBox_PreviewKeyDown"/></DockPanel>
-                                <DockPanel Margin="0,4,16,4"><TextBlock Text="▦ 马赛克：" Width="88" VerticalAlignment="Center"/><TextBox x:Name="KeyMosaic" Style="{StaticResource ModernTextBox}" IsReadOnly="True" PreviewKeyDown="SingleKeyBox_PreviewKeyDown"/></DockPanel>
-                                <DockPanel Margin="0,4,0,4"><TextBlock Text="🔤 文字：" Width="88" VerticalAlignment="Center"/><TextBox x:Name="KeyText" Style="{StaticResource ModernTextBox}" IsReadOnly="True" PreviewKeyDown="SingleKeyBox_PreviewKeyDown"/></DockPanel>
+                                <DockPanel Margin="0,4,16,4"><TextBlock Text="✏️ 画笔：" Width="88" VerticalAlignment="Center"/><TextBox x:Name="KeyBrush" Style="{StaticResource ModernTextBox}" IsReadOnly="True" InputMethod.IsInputMethodEnabled="False" TextAlignment="Center" PreviewKeyDown="SingleKeyBox_PreviewKeyDown"/></DockPanel>
+                                <DockPanel Margin="0,4,16,4"><TextBlock Text="▦ 马赛克：" Width="88" VerticalAlignment="Center"/><TextBox x:Name="KeyMosaic" Style="{StaticResource ModernTextBox}" IsReadOnly="True" InputMethod.IsInputMethodEnabled="False" TextAlignment="Center" PreviewKeyDown="SingleKeyBox_PreviewKeyDown"/></DockPanel>
+                                <DockPanel Margin="0,4,0,4"><TextBlock Text="🔤 文字：" Width="88" VerticalAlignment="Center"/><TextBox x:Name="KeyText" Style="{StaticResource ModernTextBox}" IsReadOnly="True" InputMethod.IsInputMethodEnabled="False" TextAlignment="Center" PreviewKeyDown="SingleKeyBox_PreviewKeyDown"/></DockPanel>
 
-                                <DockPanel Margin="0,4,16,4"><TextBlock Text="🖍 荧光笔：" Width="88" VerticalAlignment="Center"/><TextBox x:Name="KeyHighlight" Style="{StaticResource ModernTextBox}" IsReadOnly="True" PreviewKeyDown="SingleKeyBox_PreviewKeyDown"/></DockPanel>
-                                <DockPanel Margin="0,4,16,4"><TextBlock Text="① 序号：" Width="88" VerticalAlignment="Center"/><TextBox x:Name="KeyNumber" Style="{StaticResource ModernTextBox}" IsReadOnly="True" PreviewKeyDown="SingleKeyBox_PreviewKeyDown"/></DockPanel>
-                                <DockPanel Margin="0,4,0,4"><TextBlock Text="💧 取色器：" Width="88" VerticalAlignment="Center"/><TextBox x:Name="KeyColor" Style="{StaticResource ModernTextBox}" IsReadOnly="True" PreviewKeyDown="SingleKeyBox_PreviewKeyDown"/></DockPanel>
+                                <DockPanel Margin="0,4,16,4"><TextBlock Text="🖍 荧光笔：" Width="88" VerticalAlignment="Center"/><TextBox x:Name="KeyHighlight" Style="{StaticResource ModernTextBox}" IsReadOnly="True" InputMethod.IsInputMethodEnabled="False" TextAlignment="Center" PreviewKeyDown="SingleKeyBox_PreviewKeyDown"/></DockPanel>
+                                <DockPanel Margin="0,4,16,4"><TextBlock Text="① 序号：" Width="88" VerticalAlignment="Center"/><TextBox x:Name="KeyNumber" Style="{StaticResource ModernTextBox}" IsReadOnly="True" InputMethod.IsInputMethodEnabled="False" TextAlignment="Center" PreviewKeyDown="SingleKeyBox_PreviewKeyDown"/></DockPanel>
+                                <DockPanel Margin="0,4,0,4"><TextBlock Text="💧 取色器：" Width="88" VerticalAlignment="Center"/><TextBox x:Name="KeyColor" Style="{StaticResource ModernTextBox}" IsReadOnly="True" InputMethod.IsInputMethodEnabled="False" TextAlignment="Center" PreviewKeyDown="SingleKeyBox_PreviewKeyDown"/></DockPanel>
 
-                                <DockPanel Margin="0,4,16,4"><TextBlock Text="📝 提取文字：" Width="88" VerticalAlignment="Center"/><TextBox x:Name="KeyOcr" Style="{StaticResource ModernTextBox}" IsReadOnly="True" PreviewKeyDown="SingleKeyBox_PreviewKeyDown"/></DockPanel>
-                                <DockPanel Margin="0,4,16,4"><TextBlock Text="🌐 翻译：" Width="88" VerticalAlignment="Center"/><TextBox x:Name="KeyTrans" Style="{StaticResource ModernTextBox}" IsReadOnly="True" PreviewKeyDown="SingleKeyBox_PreviewKeyDown"/></DockPanel>
-                                <DockPanel Margin="0,4,0,4"><TextBlock Text="📌 贴图：" Width="88" VerticalAlignment="Center"/><TextBox x:Name="KeyPin" Style="{StaticResource ModernTextBox}" IsReadOnly="True" PreviewKeyDown="SingleKeyBox_PreviewKeyDown"/></DockPanel>
+                                <DockPanel Margin="0,4,16,4"><TextBlock Text="📝 提取文字：" Width="88" VerticalAlignment="Center"/><TextBox x:Name="KeyOcr" Style="{StaticResource ModernTextBox}" IsReadOnly="True" InputMethod.IsInputMethodEnabled="False" TextAlignment="Center" PreviewKeyDown="SingleKeyBox_PreviewKeyDown"/></DockPanel>
+                                <DockPanel Margin="0,4,16,4"><TextBlock Text="🌐 翻译：" Width="88" VerticalAlignment="Center"/><TextBox x:Name="KeyTrans" Style="{StaticResource ModernTextBox}" IsReadOnly="True" InputMethod.IsInputMethodEnabled="False" TextAlignment="Center" PreviewKeyDown="SingleKeyBox_PreviewKeyDown"/></DockPanel>
+                                <DockPanel Margin="0,4,0,4"><TextBlock Text="📌 贴图：" Width="88" VerticalAlignment="Center"/><TextBox x:Name="KeyPin" Style="{StaticResource ModernTextBox}" IsReadOnly="True" InputMethod.IsInputMethodEnabled="False" TextAlignment="Center" PreviewKeyDown="SingleKeyBox_PreviewKeyDown"/></DockPanel>
 
-                                <DockPanel Margin="0,4,16,4"><TextBlock Text="💾 另存为：" Width="88" VerticalAlignment="Center"/><TextBox x:Name="KeySave" Style="{StaticResource ModernTextBox}" IsReadOnly="True" PreviewKeyDown="SingleKeyBox_PreviewKeyDown"/></DockPanel>
-                                <DockPanel Margin="0,4,16,4"><TextBlock Text="📋 复制图片：" Width="88" VerticalAlignment="Center"/><TextBox x:Name="KeyCopy" Style="{StaticResource ModernTextBox}" IsReadOnly="True" PreviewKeyDown="SingleKeyBox_PreviewKeyDown"/></DockPanel>
+                                <DockPanel Margin="0,4,16,4"><TextBlock Text="💾 另存为：" Width="88" VerticalAlignment="Center"/><TextBox x:Name="KeySave" Style="{StaticResource ModernTextBox}" IsReadOnly="True" InputMethod.IsInputMethodEnabled="False" TextAlignment="Center" PreviewKeyDown="SingleKeyBox_PreviewKeyDown"/></DockPanel>
+                                <DockPanel Margin="0,4,16,4"><TextBlock Text="📋 复制图片：" Width="88" VerticalAlignment="Center"/><TextBox x:Name="KeyCopy" Style="{StaticResource ModernTextBox}" IsReadOnly="True" InputMethod.IsInputMethodEnabled="False" TextAlignment="Center" PreviewKeyDown="SingleKeyBox_PreviewKeyDown"/></DockPanel>
                             </UniformGrid>
                         </StackPanel>
                     </Border>
-
-                    <TextBlock x:Name="HotkeyStatusText" Foreground="#34D399" FontSize="13" Margin="2,4,0,10"/>
                 </StackPanel>
             </ScrollViewer>
 
             <!-- PAGE 6: Save, Gallery & General Settings -->
             <ScrollViewer x:Name="PageSettings" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="0,0,10,0">
-                    <DockPanel Margin="0,0,0,14">
-                        <StackPanel>
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Margin="0,0,12,0">
                             <TextBlock Text="保存与通用设置" FontSize="20" FontWeight="Bold"/>
-                            <TextBlock Text="管理截图自动复制、图库保存路径、自动清理周期与翻译引擎" Foreground="{StaticResource TextSecondary}" FontSize="12.5" Margin="0,3,0,0"/>
+                            <TextBlock Text="管理截图自动复制、图库保存路径、自动清理周期与翻译引擎" Foreground="{StaticResource TextSecondary}" FontSize="12.5" Margin="0,3,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
-                        <Button Content="💾 保存全部设置" Click="BtnSaveAllSettings_Click" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                    </DockPanel>
+                        <Button Grid.Column="1" Content="💾 保存全部设置" Click="BtnSaveAllSettings_Click" Style="{StaticResource PrimaryButton}" VerticalAlignment="Center"/>
+                    </Grid>
+
+                    <TextBlock x:Name="SettingsStatusText" Foreground="#30D158" FontSize="12.5" FontWeight="SemiBold" Margin="2,0,0,10" Visibility="Collapsed"/>
 
                     <!-- Clipboard & Capture Behavior Card -->
                     <Border Style="{StaticResource SettingsCard}">
                         <StackPanel>
                             <TextBlock Text="截图与剪贴板行为" FontSize="14.5" FontWeight="SemiBold" Foreground="#38BDF8" Margin="0,0,0,12"/>
                             <CheckBox x:Name="ChkAutoCopyClipboard" Content="截图完成后自动复制到剪贴板（可直接 Ctrl+V 粘贴到微信/QQ/文档）" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,10"/>
-                            <CheckBox x:Name="ChkKeepPopupOpen" Content="点击窗口外部时保持翻译悬浮框不自动消失（关闭则默认失焦自动隐藏）" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,10"/>
-                            <CheckBox x:Name="ChkAutoTranslate" Content="Win+Shift+S 框选松开鼠标后直接极速翻译（按住 Ctrl 框选可弹工具栏）" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,10"/>
+                            <CheckBox x:Name="ChkKeepPopupOpen" Content="点击窗口外部时默认保持翻译悬浮框不自动消失（也可在单个译文窗口右上角单独保留）" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,10"/>
+                            <CheckBox x:Name="ChkAutoTranslate" Content="极速截图翻译左键松手后直接翻译（右键拖拽框选可进入原地标注与微调）" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,10"/>
                             <CheckBox x:Name="ChkAutoSaveWord" Content="查询单个英文单词时自动收入生词本" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,10"/>
                             <CheckBox x:Name="ChkClipboardMonitor" Content="开启剪贴板监听翻译（任意软件 Ctrl+C 复制英文后自动弹出双语翻译）" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,10"/>
                             <CheckBox x:Name="ChkLaunchAtStartup" Content="开机自动启动 LycheeTrans（静默常驻托盘）" Style="{StaticResource ToggleSwitch}"/>
@@ -455,6 +501,7 @@
                     <Border Style="{StaticResource SettingsCard}">
                         <StackPanel>
                             <TextBlock Text="🎬 录屏与麦克风设置" FontSize="14.5" FontWeight="SemiBold" Foreground="#38BDF8" Margin="0,0,0,12"/>
+                            <CheckBox x:Name="ChkRecordCountdown" Content="开始录屏前启用 3 秒屏幕中央倒计时（3 → 2 → 1）" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,10"/>
                             <CheckBox x:Name="ChkRecordMic" Content="录屏时默认开启麦克风录音" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,12"/>
                             <DockPanel Margin="0,0,0,10">
                                 <TextBlock Text="麦克风设备：" Width="110" VerticalAlignment="Center"/>
@@ -534,8 +581,6 @@
                             </Grid>
                         </StackPanel>
                     </Border>
-
-                    <TextBlock x:Name="SettingsStatusText" Foreground="#30D158" FontSize="13" Margin="2,4,0,12"/>
                 </StackPanel>
             </ScrollViewer>
             </Grid>
