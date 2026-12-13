@@ -1,0 +1,23 @@
+<Window x:Class="SnapTrans.Windows.LongScreenshotWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        SizeToContent="WidthAndHeight"
+        KeyDown="Window_KeyDown">
+    <Border Margin="8" Background="#F50F172A" BorderBrush="#38BDF8" BorderThickness="1.5" CornerRadius="20" Padding="14,7"
+            MouseLeftButtonDown="Border_MouseLeftButtonDown" Cursor="SizeAll">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="16" ShadowDepth="4" Opacity="0.55" Color="Black"/>
+        </Border.Effect>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <TextBlock x:Name="StatusText" Text="📜 长截屏中 · 已拼接 1 屏" Foreground="#F8FAFC" FontWeight="SemiBold" FontSize="13" Margin="0,0,12,0" VerticalAlignment="Center"/>
+            <Button x:Name="BtnToggleAuto" Content="⏸ 暂停自动滚动" Click="BtnToggleAuto_Click" Padding="9,4" Margin="0,0,6,0" Background="#1E293B" Foreground="#E2E8F0" BorderThickness="0" FontSize="12" Cursor="Hand"/>
+            <Button Content="✓ 完成并复制" Click="BtnFinish_Click" Padding="11,4" Margin="0,0,6,0" Background="#2563EB" Foreground="White" FontWeight="SemiBold" BorderThickness="0" FontSize="12" Cursor="Hand"/>
+            <Button Content="✕ 取消" Click="BtnCancel_Click" Padding="9,4" Background="#7F1D1D" Foreground="White" BorderThickness="0" FontSize="12" Cursor="Hand"/>
+        </StackPanel>
+    </Border>
+</Window>

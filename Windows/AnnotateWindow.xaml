@@ -1,0 +1,66 @@
+<Window x:Class="SnapTrans.Windows.AnnotateWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="LycheeTrans 标注编辑器"
+        Width="980" Height="680"
+        WindowStartupLocation="CenterScreen"
+        Background="#0B1120"
+        Foreground="#F8FAFC"
+        KeyDown="Window_KeyDown">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Modern Toolbar -->
+        <Border Grid.Row="0" Background="#0F172A" Padding="14,10" BorderBrush="#243247" BorderThickness="0,0,0,1">
+            <WrapPanel VerticalAlignment="Center">
+                <RadioButton x:Name="ToolRect" Content="⬜ 矩形" IsChecked="True" GroupName="Tools" Foreground="#F1F5F9" Margin="0,0,10,0" VerticalContentAlignment="Center"/>
+                <RadioButton x:Name="ToolEllipse" Content="⭕ 椭圆" GroupName="Tools" Foreground="#F1F5F9" Margin="0,0,10,0" VerticalContentAlignment="Center"/>
+                <RadioButton x:Name="ToolArrow" Content="↗ 箭头" GroupName="Tools" Foreground="#F1F5F9" Margin="0,0,10,0" VerticalContentAlignment="Center"/>
+                <RadioButton x:Name="ToolPen" Content="✏️ 画笔" GroupName="Tools" Foreground="#F1F5F9" Margin="0,0,10,0" VerticalContentAlignment="Center"/>
+                <RadioButton x:Name="ToolHighlight" Content="🖍 荧光笔" GroupName="Tools" Foreground="#F1F5F9" Margin="0,0,10,0" VerticalContentAlignment="Center"/>
+                <RadioButton x:Name="ToolMosaic" Content="▦ 马赛克" GroupName="Tools" Foreground="#F1F5F9" Margin="0,0,10,0" VerticalContentAlignment="Center"/>
+                <RadioButton x:Name="ToolText" Content="🔤 文字" GroupName="Tools" Foreground="#F1F5F9" Margin="0,0,10,0" VerticalContentAlignment="Center"/>
+                <RadioButton x:Name="ToolNumber" Content="① 序号" GroupName="Tools" Foreground="#F1F5F9" Margin="0,0,10,0" VerticalContentAlignment="Center"/>
+                <RadioButton x:Name="ToolColorPick" Content="💧 取色" GroupName="Tools" Foreground="#F1F5F9" Margin="0,0,14,0" VerticalContentAlignment="Center"/>
+
+                <ComboBox x:Name="ColorCombo" Width="82" SelectedIndex="0" Margin="0,0,10,0">
+                    <ComboBoxItem Content="🔴 红色" Tag="#EF4444"/>
+                    <ComboBoxItem Content="🟡 黄色" Tag="#F59E0B"/>
+                    <ComboBoxItem Content="🔵 蓝色" Tag="#3B82F6"/>
+                    <ComboBoxItem Content="🟢 绿色" Tag="#10B981"/>
+                    <ComboBoxItem Content="⚪ 白色" Tag="#F8FAFC"/>
+                </ComboBox>
+
+                <Button Content="↩ 撤销" Click="Undo_Click" Style="{StaticResource SecondaryButton}" Padding="10,5" Margin="0,0,6,0"/>
+                <Button Content="📌 贴图" Click="Pin_Click" Style="{StaticResource SecondaryButton}" Padding="10,5" Margin="0,0,6,0"/>
+                <Button Content="📋 复制并关闭" Click="Copy_Click" Style="{StaticResource PrimaryButton}" Padding="12,5" Margin="0,0,6,0"/>
+                <Button Content="💾 另存为" Click="Save_Click" Style="{StaticResource SecondaryButton}" Padding="10,5"/>
+            </WrapPanel>
+        </Border>
+
+        <!-- Canvas Area -->
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Background="#090E1A">
+            <Grid HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
+                <Border BorderBrush="#334155" BorderThickness="1">
+                    <Canvas x:Name="DrawCanvas"
+                            MouseLeftButtonDown="DrawCanvas_MouseDown"
+                            MouseMove="DrawCanvas_MouseMove"
+                            MouseLeftButtonUp="DrawCanvas_MouseUp"
+                            Cursor="Cross">
+                        <Image x:Name="BgImage" Stretch="None"/>
+                    </Canvas>
+                </Border>
+            </Grid>
+        </ScrollViewer>
+
+        <!-- Status Bar -->
+        <Border Grid.Row="2" Background="#0F172A" Padding="14,6" BorderBrush="#243247" BorderThickness="0,1,0,0">
+            <TextBlock x:Name="StatusText" Foreground="#94A3B8" FontSize="12"
+                       Text="提示：支持数字键 1-9 快速切换工具 · Ctrl+Z 撤销 · Enter 复制到剪贴板 · S 另存为 · Esc 关闭"/>
+        </Border>
+    </Grid>
+</Window>

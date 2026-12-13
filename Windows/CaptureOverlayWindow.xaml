@@ -1,0 +1,156 @@
+<Window x:Class="SnapTrans.Windows.CaptureOverlayWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize"
+        Cursor="Cross"
+        KeyDown="Window_KeyDown"
+        MouseRightButtonDown="Window_MouseRightButtonDown">
+    <Canvas x:Name="RootCanvas"
+            MouseLeftButtonDown="RootCanvas_MouseDown"
+            MouseMove="RootCanvas_MouseMove"
+            MouseLeftButtonUp="RootCanvas_MouseUp">
+        <Image x:Name="ScreenImage" Stretch="Fill"/>
+
+        <!-- Darkened dim overlay with cutout hole -->
+        <Path x:Name="DimOverlay" Fill="#78000000" IsHitTestVisible="False"/>
+
+        <!-- Selection border -->
+        <Border x:Name="SelectionBorder"
+                BorderBrush="#38BDF8"
+                BorderThickness="2"
+                Visibility="Collapsed"
+                IsHitTestVisible="False"/>
+
+        <!-- Size badge -->
+        <Border x:Name="SizeBadge"
+                Background="#DD0F172A"
+                CornerRadius="5"
+                Padding="8,3"
+                Visibility="Collapsed"
+                IsHitTestVisible="False">
+            <TextBlock x:Name="SizeText" Foreground="#F8FAFC" FontSize="12" FontWeight="SemiBold"/>
+        </Border>
+
+        <!-- Top Mode Switcher Bar (Windows 11 Win+Shift+S style: Normal / Long Screenshot / Screen Record + Mic) -->
+        <Border x:Name="TopModeBar"
+                Background="#F20F172A"
+                BorderBrush="#334155"
+                BorderThickness="1"
+                CornerRadius="12"
+                Padding="8,6">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.55" Color="Black"/>
+            </Border.Effect>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel x:Name="ModeSwitcherPanel" Orientation="Horizontal" Visibility="Collapsed">
+                    <RadioButton x:Name="ModeNormal" Content="📷 截屏" IsChecked="True" GroupName="CapMode" Checked="Mode_Changed"
+                                 Foreground="White" Background="#2563EB" Padding="12,5" Margin="0,0,4,0" Cursor="Hand">
+                        <RadioButton.Template>
+                            <ControlTemplate TargetType="RadioButton">
+                                <Border x:Name="Bd" Background="Transparent" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                                    <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsChecked" Value="True">
+                                        <Setter TargetName="Bd" Property="Background" Value="#2563EB"/>
+                                    </Trigger>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Bd" Property="Background" Value="#1E293B"/>
+                                    </Trigger>
+                                    <MultiTrigger>
+                                        <MultiTrigger.Conditions>
+                                            <Condition Property="IsChecked" Value="True"/>
+                                            <Condition Property="IsMouseOver" Value="True"/>
+                                        </MultiTrigger.Conditions>
+                                        <Setter TargetName="Bd" Property="Background" Value="#3B82F6"/>
+                                    </MultiTrigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </RadioButton.Template>
+                    </RadioButton>
+
+                    <RadioButton x:Name="ModeLong" Content="📜 长截屏" GroupName="CapMode" Checked="Mode_Changed"
+                                 Foreground="White" Padding="12,5" Margin="0,0,4,0" Cursor="Hand">
+                        <RadioButton.Template>
+                            <ControlTemplate TargetType="RadioButton">
+                                <Border x:Name="Bd" Background="Transparent" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                                    <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsChecked" Value="True">
+                                        <Setter TargetName="Bd" Property="Background" Value="#0D9488"/>
+                                    </Trigger>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Bd" Property="Background" Value="#1E293B"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </RadioButton.Template>
+                    </RadioButton>
+
+                    <RadioButton x:Name="ModeRecord" Content="🎬 录屏" GroupName="CapMode" Checked="Mode_Changed"
+                                 Foreground="White" Padding="12,5" Margin="0,0,6,0" Cursor="Hand">
+                        <RadioButton.Template>
+                            <ControlTemplate TargetType="RadioButton">
+                                <Border x:Name="Bd" Background="Transparent" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                                    <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsChecked" Value="True">
+                                        <Setter TargetName="Bd" Property="Background" Value="#DC2626"/>
+                                    </Trigger>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Bd" Property="Background" Value="#1E293B"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </RadioButton.Template>
+                    </RadioButton>
+
+                    <!-- Microphone options (visible in Record mode) -->
+                    <StackPanel x:Name="MicOptionPanel" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center" Margin="4,0,6,0">
+                        <Border Width="1" Height="18" Background="#334155" Margin="0,0,8,0"/>
+                        <CheckBox x:Name="ChkMicOverlay" Content="🎙️ 麦克风" Foreground="#E2E8F0" VerticalAlignment="Center" Margin="0,0,6,0" Cursor="Hand"/>
+                        <ComboBox x:Name="CmbMicOverlay" Width="175" VerticalAlignment="Center" FontSize="11.5"/>
+                    </StackPanel>
+
+                    <Border Width="1" Height="18" Background="#334155" Margin="2,0,8,0"/>
+                </StackPanel>
+
+                <TextBlock x:Name="HintText" Foreground="#CBD5E1" FontSize="12" VerticalAlignment="Center" Margin="4,0,6,0"
+                           Text="按住左键拖拽框选 · 松手即完成 | 按住 Ctrl 框选弹工具栏 | Esc 取消"/>
+                <Button x:Name="BtnSnapWindow" Content="🪟 选窗口" ToolTip="切换为单击吸附整个应用窗口模式" Click="BtnSnapWindow_Click" Padding="8,3" Margin="2,0" Background="#1E293B" Foreground="#E2E8F0" BorderThickness="0" FontSize="11.5" Cursor="Hand"/>
+                <Button Content="🖥 全屏" ToolTip="一键截取整个屏幕" Click="BtnFullscreen_Click" Padding="8,3" Margin="2,0" Background="#1E293B" Foreground="#E2E8F0" BorderThickness="0" FontSize="11.5" Cursor="Hand"/>
+                <Button Content="⏱ 延时3秒" ToolTip="隐藏遮罩 3 秒后再截屏（适合截右键菜单）" Click="BtnDelay3s_Click" Padding="8,3" Margin="2,0,4,0" Background="#1E293B" Foreground="#E2E8F0" BorderThickness="0" FontSize="11.5" Cursor="Hand"/>
+                <Button Content="✕" Click="BtnCancel_Click" Padding="7,3" Background="#7F1D1D" Foreground="White" BorderThickness="0" FontSize="11" Cursor="Hand"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Floating Action Toolbar -->
+        <Border x:Name="ActionToolbar"
+                Background="#F21E293B"
+                BorderBrush="#475569"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="6,5"
+                Visibility="Collapsed">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="14" ShadowDepth="3" Opacity="0.5" Color="Black"/>
+            </Border.Effect>
+            <StackPanel Orientation="Horizontal">
+                <Button Content="📋 复制" Click="BtnCopy_Click" Padding="10,5" Margin="2,0" Background="#2563EB" Foreground="White" BorderThickness="0" FontWeight="SemiBold" Cursor="Hand"/>
+                <Button Content="📌 贴图" Click="BtnPin_Click" Padding="9,5" Margin="2,0" Background="#334155" Foreground="White" BorderThickness="0" Cursor="Hand"/>
+                <Button Content="✏️ 标注" Click="BtnAnnotate_Click" Padding="9,5" Margin="2,0" Background="#334155" Foreground="White" BorderThickness="0" Cursor="Hand"/>
+                <Button Content="💾 保存" Click="BtnSave_Click" Padding="9,5" Margin="2,0" Background="#334155" Foreground="White" BorderThickness="0" Cursor="Hand"/>
+                <Button Content="🌐 翻译" Click="BtnTranslate_Click" Padding="9,5" Margin="2,0" Background="#0D9488" Foreground="White" BorderThickness="0" Cursor="Hand"/>
+                <Button Content="📝 提取文字" Click="BtnOcrOnly_Click" Padding="9,5" Margin="2,0" Background="#334155" Foreground="White" BorderThickness="0" Cursor="Hand"/>
+                <Button Content="✕" Click="BtnCancel_Click" Padding="8,5" Margin="4,0,2,0" Background="#7F1D1D" Foreground="White" BorderThickness="0" Cursor="Hand"/>
+            </StackPanel>
+        </Border>
+    </Canvas>
+</Window>

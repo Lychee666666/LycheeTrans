@@ -1,0 +1,174 @@
+using System;
+using System.Collections.Generic;
+
+namespace SnapTrans.Models;
+
+public class ToolbarShortcuts
+{
+    public string Rectangle { get; set; } = "1";
+    public string Ellipse { get; set; } = "2";
+    public string Arrow { get; set; } = "3";
+    public string Brush { get; set; } = "4";
+    public string Mosaic { get; set; } = "5";
+    public string Text { get; set; } = "6";
+    public string Highlight { get; set; } = "7";
+    public string NumberStep { get; set; } = "8";
+    public string ColorPicker { get; set; } = "9";
+    public string ExtractText { get; set; } = "T";
+    public string Translate { get; set; } = "F";
+    public string Pin { get; set; } = "R";
+    public string SaveAs { get; set; } = "S";
+    public string CopyClipboard { get; set; } = "Enter";
+}
+
+public class AppSettings
+{
+    // Global hotkeys
+    public string ScreenshotHotkey { get; set; } = "Win+Shift+S";
+    public string ToolbarCaptureHotkey { get; set; } = "Win+Shift+D";
+    public string SelectionHotkey { get; set; } = "Alt+Q";
+    public string MainWindowHotkey { get; set; } = "Alt+W";
+
+    // Capture & Popup behavior
+    public bool AutoTranslateOnRelease { get; set; } = true;
+    public bool KeepPopupOpenOnBlur { get; set; } = false; // Default false: auto-hide on blur; true: stays open until manually closed
+    public bool AutoCopyImageToClipboard { get; set; } = true;
+    public bool AutoSaveLookedUpWords { get; set; } = false;
+    public bool LaunchAtStartup { get; set; } = false;
+
+    // Gallery & Save settings
+    public bool AutoSaveScreenshots { get; set; } = true;
+    public bool CopyAutoSave { get; set; } = true;
+    public bool EnableManualSavePrompt { get; set; } = true;
+    public string GalleryPath { get; set; } = "";
+    public string RetentionPolicy { get; set; } = "permanent";
+    public string SaveImageFormat { get; set; } = "PNG"; // PNG | JPG
+    public bool ClipboardMonitorEnabled { get; set; } = false;
+
+    // Screen Recording settings
+    public bool RecordMicEnabled { get; set; } = true;
+    public string RecordMicDevice { get; set; } = "";
+    public string RecordSavePath { get; set; } = "";
+
+    // Built-in dictionary toggles (user chooses whether to enable)
+    public List<string> EnabledBuiltinDicts { get; set; } = new();
+
+    // Translation engine & default languages
+    public string PreferredEngine { get; set; } = "Youdao";
+    public string SourceLanguage { get; set; } = "auto"; // auto | en | zh | ja | ko | fr | de | ru
+    public string TargetLanguage { get; set; } = "zh";   // zh | en | ja | ko | fr | de | ru
+    public string OpenAiBaseUrl { get; set; } = "https://api.deepseek.com/v1";
+    public string OpenAiApiKey { get; set; } = "";
+    public string OpenAiModel { get; set; } = "deepseek-chat";
+
+    public ToolbarShortcuts ToolbarKeys { get; set; } = new();
+}
+
+public class GalleryItem
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string FilePath { get; set; } = "";
+    public string FileName { get; set; } = "";
+    public int Width { get; set; }
+    public int Height { get; set; }
+    public string OcrPreview { get; set; } = "";
+    public string TranslationPreview { get; set; } = "";
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+}
+
+public class PhraseItem
+{
+    public string Phrase { get; set; } = "";
+    public string Translation { get; set; } = "";
+}
+
+public class ExampleSentence
+{
+    public string English { get; set; } = "";
+    public string Chinese { get; set; } = "";
+}
+
+public class MeaningItem
+{
+    public string Pos { get; set; } = "";
+    public string Meaning { get; set; } = "";
+}
+
+public class DictEntry
+{
+    public string Word { get; set; } = "";
+    public string Phonetic { get; set; } = "";
+    public string UkPhonetic { get; set; } = "";
+    public string UsPhonetic { get; set; } = "";
+    public string Translation { get; set; } = "";
+    public string Tag { get; set; } = "";
+    public string DictName { get; set; } = "";
+    public string WordForms { get; set; } = "";
+    public string Synonyms { get; set; } = "";
+    public List<PhraseItem> Phrases { get; set; } = new();
+    public List<ExampleSentence> Sentences { get; set; } = new();
+}
+
+public class RichWordDetail
+{
+    public string Word { get; set; } = "";
+    public string UkPhonetic { get; set; } = "";
+    public string UsPhonetic { get; set; } = "";
+    public List<string> Tags { get; set; } = new();
+    public List<string> SourceDicts { get; set; } = new();
+    public List<MeaningItem> Meanings { get; set; } = new();
+    public List<PhraseItem> Phrases { get; set; } = new();
+    public List<ExampleSentence> Sentences { get; set; } = new();
+    public string WordForms { get; set; } = "";
+    public string Synonyms { get; set; } = "";
+    public string FlatTranslation { get; set; } = "";
+    public long LookupMs { get; set; }
+}
+
+public class DictMetadata
+{
+    public string Name { get; set; } = "";
+    public string FileName { get; set; } = "";
+    public string DefaultTag { get; set; } = "";
+    public int WordCount { get; set; }
+    public bool IsBuiltin { get; set; }
+    public string BuiltinId { get; set; } = "";
+    public DateTime ImportedAt { get; set; } = DateTime.Now;
+}
+
+public class BuiltinDictInfo
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Tag { get; set; } = "";
+    public string GzFileName { get; set; } = "";
+    public string Description { get; set; } = "";
+}
+
+public class VocabItem
+{
+    public string Word { get; set; } = "";
+    public string Phonetic { get; set; } = "";
+    public string Translation { get; set; } = "";
+    public string PhrasesSummary { get; set; } = "";
+    public string Context { get; set; } = "";
+    public string Tag { get; set; } = "";
+    public int QueryCount { get; set; } = 1;
+    public bool Mastered { get; set; } = false;
+    public DateTime AddedAt { get; set; } = DateTime.Now;
+    public DateTime LastSeenAt { get; set; } = DateTime.Now;
+}
+
+public class TranslationResult
+{
+    public string OriginalText { get; set; } = "";
+    public string TranslatedText { get; set; } = "";
+    public string EngineName { get; set; } = "";
+    public long OcrMs { get; set; }
+    public long TranslateMs { get; set; }
+    public string Phonetic { get; set; } = "";
+    public string WordTag { get; set; } = "";
+    public List<DictEntry> MatchedDictWords { get; set; } = new();
+    public RichWordDetail? SingleWordDetail { get; set; }
+    public string? ErrorMessage { get; set; }
+}
