@@ -92,41 +92,95 @@
 
         <Image x:Name="ScreenImage" Stretch="Fill"/>
 
-        <!-- Dark dim overlay with live cutout hole -->
-        <Path x:Name="DimOverlay" Fill="#78000000" IsHitTestVisible="False"/>
+        <!-- Refined cool-obsidian soft veil with live cutout hole -->
+        <Path x:Name="DimOverlay" Fill="#5C0A0E1A" IsHitTestVisible="False"/>
 
         <!-- Inline Annotation Canvas (clipped precisely to selection rect!) -->
         <Canvas x:Name="AnnotationCanvas" ClipToBounds="True" Visibility="Collapsed" IsHitTestVisible="False"/>
 
-        <!-- Selection border + 8 resize handles -->
+        <!-- Luminous gradient selection border (XiaoWang AI / macOS CleanShot aesthetic) -->
         <Border x:Name="SelectionBorder"
-                BorderBrush="#38BDF8"
-                BorderThickness="2"
+                BorderThickness="1.5"
+                CornerRadius="2"
                 Visibility="Collapsed"
-                IsHitTestVisible="False"/>
+                IsHitTestVisible="False">
+            <Border.BorderBrush>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                    <GradientStop Color="#64D2FF" Offset="0"/>
+                    <GradientStop Color="#0A84FF" Offset="0.55"/>
+                    <GradientStop Color="#818CF8" Offset="1"/>
+                </LinearGradientBrush>
+            </Border.BorderBrush>
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="14" ShadowDepth="0" Opacity="0.6" Color="#38BDF8"/>
+            </Border.Effect>
+        </Border>
+
+        <!-- Sleek viewfinder corner L-brackets (shown during live drag!) -->
+        <Canvas x:Name="CornerBracketsLayer" Visibility="Collapsed" IsHitTestVisible="False"/>
 
         <!-- 8 corner/edge resize handle dots (shown in inline-edit & record-prep mode) -->
         <Canvas x:Name="HandlesLayer" Visibility="Collapsed" IsHitTestVisible="False"/>
 
-        <!-- Size & HEX color badge -->
+        <!-- Glassmorphic Size & Live Color Swatch Pill -->
         <Border x:Name="SizeBadge"
-                Background="#E614141C"
-                BorderBrush="#24FFFFFF"
+                Background="#E8141620"
+                BorderBrush="#32FFFFFF"
                 BorderThickness="1"
-                CornerRadius="6"
-                Padding="8,3"
+                CornerRadius="10"
+                Padding="10,4"
                 Visibility="Collapsed"
                 IsHitTestVisible="False">
-            <TextBlock x:Name="SizeText" Foreground="#F5F5F7" FontSize="12" FontWeight="SemiBold"/>
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="14" ShadowDepth="3" Opacity="0.45" Color="Black"/>
+            </Border.Effect>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Ellipse x:Name="SizeColorDot" Width="9" Height="9" Fill="#38BDF8" Stroke="#60FFFFFF" StrokeThickness="1" Margin="0,0,7,0"/>
+                <TextBlock x:Name="SizeText" Foreground="#F5F5F7" FontSize="12" FontWeight="SemiBold"/>
+            </StackPanel>
         </Border>
 
-        <!-- Top Mode Switcher Bar (Win+Shift+D: Normal / Long / Record; Win+Shift+S: hints) -->
-        <Border x:Name="TopModeBar"
-                Background="#F216161E"
-                BorderBrush="#24FFFFFF"
+        <!-- XiaoWang AI / PixPin Style Floating Live Pixel Magnifier Loupe -->
+        <Border x:Name="MagnifierLoupe"
+                Width="138"
+                Background="#EE141620"
+                BorderBrush="#38FFFFFF"
                 BorderThickness="1"
                 CornerRadius="13"
-                Padding="8,6">
+                Padding="5"
+                Visibility="Collapsed"
+                IsHitTestVisible="False">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="22" ShadowDepth="6" Opacity="0.62" Color="Black"/>
+            </Border.Effect>
+            <StackPanel>
+                <Border Width="126" Height="96" CornerRadius="9" ClipToBounds="True" BorderBrush="#26FFFFFF" BorderThickness="1" Background="#090B12">
+                    <Grid>
+                        <Image x:Name="LoupeImage" Stretch="Fill" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                        <!-- Precision Crosshair -->
+                        <Rectangle Height="1" Fill="#8864D2FF" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                        <Rectangle Width="1" Fill="#8864D2FF" HorizontalAlignment="Center" IsHitTestVisible="False"/>
+                        <Border Width="9" Height="9" BorderBrush="#FFFFFFFF" BorderThickness="1.2" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                    </Grid>
+                </Border>
+                <StackPanel Margin="3,5,3,1">
+                    <DockPanel>
+                        <Ellipse x:Name="LoupeColorDot" DockPanel.Dock="Left" Width="10" Height="10" Fill="#38BDF8" Stroke="#70FFFFFF" StrokeThickness="1" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="LoupeHexText" Text="#000000" Foreground="#F5F5F7" FontSize="11.5" FontWeight="Bold" FontFamily="Consolas, Segoe UI" VerticalAlignment="Center"/>
+                        <TextBlock Text="C复制" DockPanel.Dock="Right" HorizontalAlignment="Right" Foreground="#64D2FF" FontSize="10" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <TextBlock x:Name="LoupeCoordText" Text="0, 0" Foreground="#94A3B8" FontSize="10.5" FontFamily="Consolas, Segoe UI" Margin="0,2,0,0"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- Top Mode Switcher Bar (Frosted Glass Floating Capsule) -->
+        <Border x:Name="TopModeBar"
+                Background="#EC141620"
+                BorderBrush="#34FFFFFF"
+                BorderThickness="1"
+                CornerRadius="20"
+                Padding="10,6">
             <Border.Effect>
                 <DropShadowEffect BlurRadius="20" ShadowDepth="4" Opacity="0.58" Color="Black"/>
             </Border.Effect>
@@ -229,9 +283,9 @@
             </StackPanel>
         </Border>
 
-        <!-- WeChat-Style Inline Annotation Toolbar + Secondary Stroke/Color Sub-Bar -->
+        <!-- WeChat / Apple Frosted-Glass Inline Annotation Toolbar + Secondary Stroke/Color Sub-Bar -->
         <StackPanel x:Name="InlineToolbarContainer" Visibility="Collapsed">
-            <Border Background="#F516161E" BorderBrush="#2CFFFFFF" BorderThickness="1" CornerRadius="11" Padding="7,5">
+            <Border Background="#EE141620" BorderBrush="#34FFFFFF" BorderThickness="1" CornerRadius="14" Padding="8,6">
                 <Border.Effect>
                     <DropShadowEffect BlurRadius="20" ShadowDepth="5" Opacity="0.62" Color="Black"/>
                 </Border.Effect>

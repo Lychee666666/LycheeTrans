@@ -88,6 +88,7 @@ public partial class CaptureOverlayWindow : Window
     private double _dpiScaleX = 1.0;
     private double _dpiScaleY = 1.0;
     private string _hoverHex = "#000000";
+    private long _lastLoupeTickMs;
 
     // Inline annotation state
     private InlineDrawTool _activeTool = InlineDrawTool.None;
@@ -164,6 +165,7 @@ public partial class CaptureOverlayWindow : Window
         InlineToolbarContainer.Visibility = Visibility.Collapsed;
         RecordPrepBar.Visibility = Visibility.Collapsed;
         HandlesLayer.Visibility = Visibility.Collapsed;
+        CornerBracketsLayer.Visibility = Visibility.Collapsed;
         AnnotationCanvas.Visibility = Visibility.Collapsed;
         SelectionBorder.Visibility = Visibility.Collapsed;
         SizeBadge.Visibility = Visibility.Collapsed;
@@ -252,9 +254,17 @@ public partial class CaptureOverlayWindow : Window
         Canvas.SetTop(SelectionBorder, _currentRect.Y);
         SelectionBorder.Width = _currentRect.Width;
         SelectionBorder.Height = _currentRect.Height;
-        SelectionBorder.BorderBrush = new SolidColorBrush(_inRecordPrepState
-            ? System.Windows.Media.Color.FromRgb(255, 69, 58)
-            : System.Windows.Media.Color.FromRgb(56, 189, 248));
+        if (_inRecordPrepState)
+        {
+            SelectionBorder.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(255, 69, 58));
+        }
+        else
+        {
+            SelectionBorder.BorderBrush = new LinearGradientBrush(
+                System.Windows.Media.Color.FromRgb(100, 210, 255),
+                System.Windows.Media.Color.FromRgb(129, 140, 248),
+                new System.Windows.Point(0, 0), new System.Windows.Point(1, 1));
+        }
 
         Canvas.SetLeft(AnnotationCanvas, _currentRect.X);
         Canvas.SetTop(AnnotationCanvas, _currentRect.Y);
@@ -270,14 +280,90 @@ public partial class CaptureOverlayWindow : Window
             ? $"🎬 录屏区域 {pxW} × {pxH}（可拖边角微调）"
             : $"{pxW} × {pxH}  ·  {_hoverHex}";
         Canvas.SetLeft(SizeBadge, _currentRect.X);
-        Canvas.SetTop(SizeBadge, Math.Max(4, _currentRect.Y - 28));
+        Canvas.SetTop(SizeBadge, Math.Max(6, _currentRect.Y - 32));
 
         if (_inEditState || _inRecordPrepState)
         {
+            CornerBracketsLayer.Visibility = Visibility.Collapsed;
+            MagnifierLoupe.Visibility = Visibility.Collapsed;
             RenderResizeHandles();
             if (_inEditState) PositionFloatingBar(InlineToolbarContainer, preferAbove: false);
             if (_inRecordPrepState) PositionFloatingBar(RecordPrepBar, preferAbove: true);
         }
+        else
+        {
+            RenderCornerBrackets();
+        }
+    }
+
+    private void RenderCornerBrackets()
+    {
+        CornerBracketsLayer.Children.Clear();
+        if (_currentRect.Width < 24 || _currentRect.Height < 24)
+        {
+            CornerBracketsLayer.Visibility = Visibility.Collapsed;
+            return;
+        }
+        CornerBracketsLayer.Visibility = Visibility.Visible;
+        var r = _currentRect;
+        double arm = Math.Min(16, Math.Min(r.Width, r.Height) * 0.25);
+        var brush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(100, 210, 255));
+
+        void AddBracket(System.Windows.Point p1, System.Windows.Point corner, System.Windows.Point p2)
+        {
+            var pl = new Polyline
+            {
+                Stroke = brush,
+                StrokeThickness = 3.2,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+                StrokeLineJoin = PenLineJoin.Round
+            };
+            pl.Points.Add(p1);
+            pl.Points.Add(corner);
+            pl.Points.Add(p2);
+            CornerBracketsLayer.Children.Add(pl);
+        }
+
+        AddBracket(new System.Windows.Point(r.Left, r.Top + arm), new System.Windows.Point(r.Left, r.Top), new System.Windows.Point(r.Left + arm, r.Top));
+        AddBracket(new System.Windows.Point(r.Right - arm, r.Top), new System.Windows.Point(r.Right, r.Top), new System.Windows.Point(r.Right, r.Top + arm));
+        AddBracket(new System.Windows.Point(r.Right, r.Bottom - arm), new System.Windows.Point(r.Right, r.Bottom), new System.Windows.Point(r.Right - arm, r.Bottom));
+        AddBracket(new System.Windows.Point(r.Left + arm, r.Bottom), new System.Windows.Point(r.Left, r.Bottom), new System.Windows.Point(r.Left, r.Bottom - arm));
+    }
+
+    private void UpdateMagnifierLoupe(System.Windows.Point dipPt, int px, int py, System.Drawing.Color col)
+    {
+        if (_inEditState || _inRecordPrepState || IsOverUiChrome())
+        {
+            MagnifierLoupe.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        MagnifierLoupe.Visibility = Visibility.Visible;
+        double lx = dipPt.X + 22;
+        double ly = dipPt.Y + 22;
+        if (lx + 148 > Width) lx = dipPt.X - 156;
+        if (ly + 168 > Height) ly = dipPt.Y - 168;
+        Canvas.SetLeft(MagnifierLoupe, Math.Max(8, lx));
+        Canvas.SetTop(MagnifierLoupe, Math.Max(8, ly));
+
+        var mediaCol = System.Windows.Media.Color.FromRgb(col.R, col.G, col.B);
+        var dotBrush = new SolidColorBrush(mediaCol);
+        LoupeColorDot.Fill = dotBrush;
+        SizeColorDot.Fill = dotBrush;
+        LoupeHexText.Text = _hoverHex;
+        LoupeCoordText.Text = $"{px}, {py}";
+
+        long now = Environment.TickCount64;
+        if (now - _lastLoupeTickMs < 20) return;
+        _lastLoupeTickMs = now;
+
+        const int patchW = 21;
+        const int patchH = 16;
+        int sx = Math.Clamp(px - patchW / 2, 0, Math.Max(0, _screenBitmap.Width - patchW));
+        int sy = Math.Clamp(py - patchH / 2, 0, Math.Max(0, _screenBitmap.Height - patchH));
+        using var patch = BitmapHelper.CropBitmap(_screenBitmap, new System.Drawing.Rectangle(sx, sy, patchW, patchH));
+        LoupeImage.Source = BitmapHelper.ToBitmapSource(patch);
     }
 
     private void RenderResizeHandles()
@@ -460,6 +546,7 @@ public partial class CaptureOverlayWindow : Window
         int py = Math.Clamp((int)Math.Round(pt.Y * _dpiScaleY), 0, _screenBitmap.Height - 1);
         var col = _screenBitmap.GetPixel(px, py);
         _hoverHex = $"#{col.R:X2}{col.G:X2}{col.B:X2}";
+        UpdateMagnifierLoupe(pt, px, py, col);
 
         if (_dragMode == SelectionDragMode.None)
         {

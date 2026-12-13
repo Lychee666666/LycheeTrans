@@ -5,11 +5,14 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
 using SnapTrans.Helpers;
 using SnapTrans.Models;
 using SnapTrans.Services;
@@ -31,18 +34,88 @@ public class VocabRowView
     public VocabRowView(VocabItem source) => Source = source;
 }
 
-public class GalleryCardView
+public class RecentDocRowView
 {
+    public RecentDocItem Source { get; }
+    public string FileName => Source.FileName;
+    public string FilePath => Source.FilePath;
+    public string FileTypeBadge
+    {
+        get
+        {
+            var ext = System.IO.Path.GetExtension(Source.FilePath).ToLowerInvariant();
+            return ext switch { ".pdf" => "PDF", ".docx" => "WORD", _ => "TXT" };
+        }
+    }
+    public System.Windows.Media.Brush BadgeBg
+    {
+        get
+        {
+            var ext = System.IO.Path.GetExtension(Source.FilePath).ToLowerInvariant();
+            var color = ext switch
+            {
+                ".pdf" => System.Windows.Media.Color.FromRgb(239, 68, 68),
+                ".docx" => System.Windows.Media.Color.FromRgb(37, 99, 235),
+                _ => System.Windows.Media.Color.FromRgb(16, 185, 129)
+            };
+            var b = new SolidColorBrush(color);
+            b.Freeze();
+            return b;
+        }
+    }
+    public string PageHint => Source.PageCount > 1
+        ? $"上次阅读：第 {Source.LastPageIndex + 1} / {Source.PageCount} 页"
+        : (Source.FilePath.Length > 55 ? "..." + Source.FilePath[^52..] : Source.FilePath);
+    public string TimeText
+    {
+        get
+        {
+            var d = Source.LastOpenedAt;
+            if (d.Date == DateTime.Today) return $"今天 {d:HH:mm}";
+            if (d.Date == DateTime.Today.AddDays(-1)) return $"昨天 {d:HH:mm}";
+            return d.ToString("MM-dd HH:mm");
+        }
+    }
+    public string SizeText
+    {
+        get
+        {
+            long b = Source.FileSizeBytes;
+            if (b >= 1024 * 1024) return $"{b / (1024.0 * 1024.0):F1}MB";
+            if (b >= 1024) return $"{Math.Max(1, b / 1024)}KB";
+            return b > 0 ? $"{b}B" : "";
+        }
+    }
+    public RecentDocRowView(RecentDocItem source) => Source = source;
+}
+
+public class GalleryCardView : INotifyPropertyChanged
+{
+    public event PropertyChangedEventHandler? PropertyChanged;
+    private double _cardWidth;
     public GalleryItem Source { get; }
     public BitmapImage? Thumbnail { get; }
+    public double CardWidth
+    {
+        get => _cardWidth;
+        set
+        {
+            if (Math.Abs(_cardWidth - value) < 0.5) return;
+            _cardWidth = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CardWidth)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ThumbHeight)));
+        }
+    }
+    public double ThumbHeight => Math.Round(_cardWidth * 0.56);
     public string TimeAndSize => $"{Source.CreatedAt:MM-dd HH:mm} · {Source.Width}×{Source.Height}";
     public string Summary => !string.IsNullOrWhiteSpace(Source.TranslationPreview)
         ? Source.TranslationPreview
         : (!string.IsNullOrWhiteSpace(Source.OcrPreview) ? Source.OcrPreview : Source.FileName);
 
-    public GalleryCardView(GalleryItem source)
+    public GalleryCardView(GalleryItem source, double cardWidth = 272)
     {
         Source = source;
+        _cardWidth = Math.Clamp(cardWidth, 210, 420);
         try
         {
             if (File.Exists(source.FilePath))
@@ -50,7 +123,7 @@ public class GalleryCardView
                 var bi = new BitmapImage();
                 bi.BeginInit();
                 bi.CacheOption = BitmapCacheOption.OnLoad;
-                bi.DecodePixelWidth = 360;
+                bi.DecodePixelWidth = 420;
                 bi.UriSource = new Uri(source.FilePath, UriKind.Absolute);
                 bi.EndInit();
                 bi.Freeze();
@@ -79,6 +152,27 @@ public partial class MainWindow : Window
     private bool _recordingFinishedNormally;
 
     private TranslationResult? _lastManualResult;
+    private readonly DocumentReaderService _docReader = new();
+    private readonly AcademicGlossaryService _glossary = new();
+    private RenderedPdfPage? _currentPdfPage;
+    private int _readerPageIndex;
+    private double _readerZoom = 1.0;
+    private double _readerBaseFitWidth = 760;
+    private System.Windows.Threading.DispatcherTimer? _pdfZoomDebounce;
+    private bool _sidebarCollapsed;
+    private double _savedSidebarWidth = 228;
+    private List<GalleryCardView> _galleryCards = new();
+    private bool _pdfDragging;
+    private bool _pdfPanning;
+    private System.Windows.Point _pdfDragStart;
+    private int _pdfSelectStartWordIdx = -1;
+    private int _pdfSelectEndWordIdx = -1;
+    private System.Windows.Point _pdfPanStartPt;
+    private double _pdfPanStartH;
+    private double _pdfPanStartV;
+    private string _readerSelectedOrig = "";
+    private RichWordDetail? _readerActiveWord;
+    private int _readerTranslateSeq;
     public bool AllowClose { get; set; }
 
     public MainWindow(
@@ -113,6 +207,10 @@ public partial class MainWindow : Window
         Deactivated += (_, _) => AbortRecordingIfActive();
 
         LoadSettingsToUi();
+        BuildThemeSwatches();
+        BuildCustomColorSwatches();
+        InitAnnotColorSwatches();
+        RefreshRecentDocs();
         RefreshVocabGrid();
         RefreshDictGrid();
         RefreshGallery();
@@ -156,26 +254,39 @@ public partial class MainWindow : Window
         catch { }
     }
 
+    public void BringToFront()
+    {
+        AbortRecordingIfActive();
+        Show();
+        if (WindowState == WindowState.Minimized)
+            WindowState = WindowState.Normal;
+        Activate();
+        Topmost = true;
+        Topmost = false;
+        Focus();
+    }
+
     public void SwitchToPage(string page)
     {
         AbortRecordingIfActive();
         if (page == "vocab") NavVocab.IsChecked = true;
         else if (page == "gallery") NavGallery.IsChecked = true;
+        else if (page == "reader") NavReader.IsChecked = true;
         else if (page == "hotkeys") NavHotkeys.IsChecked = true;
         else if (page == "settings") NavSettings.IsChecked = true;
-        else NavLookup.IsChecked = true;
+        else if (page == "lookup") NavLookup.IsChecked = true;
+        else NavGallery.IsChecked = true;
 
-        Show();
-        WindowState = WindowState.Normal;
-        Activate();
+        BringToFront();
     }
 
     private void Nav_Checked(object sender, RoutedEventArgs e)
     {
-        if (PageLookup == null) return;
+        if (PageLookup == null || PageGallery == null || PageReader == null) return;
         AbortRecordingIfActive();
-        PageLookup.Visibility = NavLookup.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageGallery.Visibility = NavGallery.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PageReader.Visibility = NavReader.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PageLookup.Visibility = NavLookup.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageVocab.Visibility = NavVocab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageDict.Visibility = NavDict.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageHotkeys.Visibility = NavHotkeys.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
@@ -769,9 +880,10 @@ public partial class MainWindow : Window
         }
     }
 
-    private void InputQueryBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    private void InputQueryBox_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        if (e.Key == Key.Enter && Keyboard.Modifiers != ModifierKeys.Shift)
+        // Enter -> immediately translate; Shift+Enter -> insert newline!
+        if ((e.Key == Key.Enter || e.Key == Key.Return) && (Keyboard.Modifiers & ModifierKeys.Shift) == 0)
         {
             e.Handled = true;
             BtnManualTranslate_Click(sender, e);
@@ -797,10 +909,23 @@ public partial class MainWindow : Window
     // ===== Page 2: Gallery =====
     private void RefreshGallery()
     {
-        var cards = _gallery.Items.Select(x => new GalleryCardView(x)).ToList();
-        GalleryItemsControl.ItemsSource = cards;
-        GallerySubtitle.Text = $"共 {cards.Count} 张历史截图 · 保存目录：{_settings.Current.GalleryPath}";
+        double cw = Math.Clamp(_settings.Current.GalleryCardWidth, 210, 420);
+        if (GallerySizeSlider != null && Math.Abs(GallerySizeSlider.Value - cw) > 0.5)
+            GallerySizeSlider.Value = cw;
+        _galleryCards = _gallery.Items.Select(x => new GalleryCardView(x, cw)).ToList();
+        GalleryItemsControl.ItemsSource = _galleryCards;
+        GallerySubtitle.Text = $"共 {_galleryCards.Count} 张历史截图 · 保存目录：{_settings.Current.GalleryPath}";
         RefreshSidebarStats();
+    }
+
+    private void GallerySizeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!IsLoaded) return;
+        double cw = Math.Round(Math.Clamp(e.NewValue, 210, 420));
+        foreach (var card in _galleryCards)
+            card.CardWidth = cw;
+        _settings.Current.GalleryCardWidth = cw;
+        _settings.Save();
     }
 
     private void BtnGalleryCopy_Click(object sender, RoutedEventArgs e)
@@ -1004,6 +1129,280 @@ public partial class MainWindow : Window
         }
     }
 
+    private void BuildThemeSwatches()
+    {
+        if (ThemeSwatchesWrap == null) return;
+        ThemeSwatchesWrap.Children.Clear();
+        var activeId = ThemeService.Current.Id;
+
+        foreach (var preset in ThemeService.Presets)
+        {
+            bool isSelected = string.Equals(preset.Id, activeId, StringComparison.OrdinalIgnoreCase);
+
+            var card = new Border
+            {
+                Width = 172,
+                Margin = new Thickness(0, 0, 10, 10),
+                Padding = new Thickness(11, 9, 11, 9),
+                CornerRadius = new CornerRadius(11),
+                BorderThickness = new Thickness(isSelected ? 2 : 1),
+                Cursor = System.Windows.Input.Cursors.Hand,
+                Tag = preset.Id
+            };
+            card.SetResourceReference(Border.BackgroundProperty, isSelected ? "BgNavSelected" : "BgInput");
+            card.SetResourceReference(Border.BorderBrushProperty, isSelected ? "AccentBlue" : "BorderSubtle");
+
+            var sp = new StackPanel();
+            var swatchRow = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+            var dots = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            dots.Children.Add(new Border
+            {
+                Width = 18, Height = 18, CornerRadius = new CornerRadius(9), Margin = new Thickness(0, 0, 4, 0),
+                Background = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(preset.PreviewBg)),
+                BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(80, 128, 128, 128)),
+                BorderThickness = new Thickness(1)
+            });
+            dots.Children.Add(new Border
+            {
+                Width = 18, Height = 18, CornerRadius = new CornerRadius(9), Margin = new Thickness(0, 0, 4, 0),
+                Background = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(preset.PreviewCard)),
+                BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(80, 128, 128, 128)),
+                BorderThickness = new Thickness(1)
+            });
+            dots.Children.Add(new Border
+            {
+                Width = 18, Height = 18, CornerRadius = new CornerRadius(9),
+                Background = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(preset.PreviewAccent))
+            });
+
+            if (isSelected)
+            {
+                var check = new TextBlock { Text = "✓ 当前", FontSize = 11, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+                check.SetResourceReference(TextBlock.ForegroundProperty, "AccentBlue");
+                DockPanel.SetDock(check, Dock.Right);
+                swatchRow.Children.Add(check);
+            }
+            swatchRow.Children.Add(dots);
+            sp.Children.Add(swatchRow);
+
+            var title = new TextBlock { Text = preset.Name, FontSize = 13, FontWeight = FontWeights.SemiBold };
+            title.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
+            sp.Children.Add(title);
+
+            var sub = new TextBlock { Text = preset.Subtitle, FontSize = 11, Margin = new Thickness(0, 2, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
+            sub.SetResourceReference(TextBlock.ForegroundProperty, "TextMuted");
+            sp.Children.Add(sub);
+
+            card.Child = sp;
+            var id = preset.Id;
+            card.MouseLeftButtonDown += (_, _) => SelectTheme(id);
+            ThemeSwatchesWrap.Children.Add(card);
+        }
+    }
+
+    private void SelectTheme(string themeId)
+    {
+        _settings.Current.ThemeId = themeId;
+        // Switching to a named preset clears custom overrides so the preset shines cleanly
+        _settings.Current.CustomAccentColor = "";
+        _settings.Current.CustomTitleColor = "";
+        _settings.Current.CustomTextColor = "";
+        _settings.Current.CustomBgColor = "";
+        ThemeService.ApplyTheme(_settings.Current);
+        _settings.Save();
+        BuildThemeSwatches();
+        UpdateCustomColorPreviews();
+    }
+
+    private void BuildCustomColorSwatches()
+    {
+        PopulateQuickSwatches(AccentQuickSwatches, "accent", new[] { "#1677FF", "#0A84FF", "#10B981", "#7C3AED", "#EC4899", "#F59E0B", "#EF4444", "#06B6D4" });
+        PopulateQuickSwatches(TitleQuickSwatches, "title", new[] { "#0F172A", "#1677FF", "#065F46", "#92400E", "#BE185D", "#64D2FF", "#A78BFA", "#F5F5F7" });
+        PopulateQuickSwatches(TextQuickSwatches, "text", new[] { "#1E293B", "#111827", "#334155", "#1C2E24", "#2C241B", "#F5F5F7", "#E2E8F0", "#CBD5E1" });
+        PopulateQuickSwatches(BgQuickSwatches, "bg", new[] { "#FFFFFF", "#F4F6F9", "#EBF3EC", "#F5F0E6", "#FDF5F7", "#141418", "#0C1426", "#1A1625" });
+        PopulateQuickSwatches(PopupBgQuickSwatches, "popup_bg", new[] { "#18181E", "#0C1426", "#1E1B2E", "#FFFFFF", "#F4F6F9", "#EBF3EC", "#F5F0E6", "#FDF5F7" });
+        PopulateQuickSwatches(PopupTextQuickSwatches, "popup_text", new[] { "#F8FAFC", "#FFFFFF", "#FDE68A", "#7DD3FC", "#86EFAC", "#1E293B", "#0F172A", "#2C241B" });
+
+        double bgOp = Math.Clamp(_settings.Current.PopupOpacity, 0.0, 1.0);
+        double txtOp = Math.Clamp(_settings.Current.PopupTextOpacity, 0.0, 1.0);
+        if (SettingsPopupBgOpSlider != null)
+        {
+            SettingsPopupBgOpSlider.Value = bgOp;
+            SettingsPopupBgOpText.Text = $"{(int)Math.Round(bgOp * 100)}%";
+        }
+        if (SettingsPopupTextOpSlider != null)
+        {
+            SettingsPopupTextOpSlider.Value = txtOp;
+            SettingsPopupTextOpText.Text = $"{(int)Math.Round(txtOp * 100)}%";
+        }
+        UpdateCustomColorPreviews();
+    }
+
+    private void PopulateQuickSwatches(WrapPanel? panel, string slot, string[] hexes)
+    {
+        if (panel == null) return;
+        panel.Children.Clear();
+        foreach (var hex in hexes)
+        {
+            var color = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(hex);
+            var dot = new Border
+            {
+                Width = 22,
+                Height = 22,
+                CornerRadius = new CornerRadius(11),
+                Margin = new Thickness(0, 2, 7, 2),
+                Background = new SolidColorBrush(color),
+                BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(110, 128, 128, 128)),
+                BorderThickness = new Thickness(1),
+                Cursor = System.Windows.Input.Cursors.Hand,
+                ToolTip = $"点击应用颜色 {hex}"
+            };
+            var capturedHex = hex;
+            dot.MouseLeftButtonDown += (_, _) => ApplyCustomColorSlot(slot, capturedHex);
+            panel.Children.Add(dot);
+        }
+    }
+
+    private void ApplyCustomColorSlot(string slot, string hex)
+    {
+        switch (slot)
+        {
+            case "accent": _settings.Current.CustomAccentColor = hex; break;
+            case "title": _settings.Current.CustomTitleColor = hex; break;
+            case "text": _settings.Current.CustomTextColor = hex; break;
+            case "bg": _settings.Current.CustomBgColor = hex; break;
+            case "popup_bg": _settings.Current.PopupBgColor = hex; break;
+            case "popup_text": _settings.Current.PopupTextColor = hex; break;
+        }
+        ThemeService.ApplyTheme(_settings.Current);
+        _settings.Save();
+        BuildThemeSwatches();
+        UpdateCustomColorPreviews();
+    }
+
+    private void UpdateCustomColorPreviews()
+    {
+        if (PreviewAccentColor == null) return;
+        PreviewAccentColor.Background = new SolidColorBrush(ThemeService.GetResourceColor("AccentBlue", System.Windows.Media.Color.FromRgb(10, 132, 255)));
+        PreviewTitleColor.Background = new SolidColorBrush(ThemeService.GetResourceColor("TextTitle", System.Windows.Media.Color.FromRgb(100, 210, 255)));
+        PreviewTextColor.Background = new SolidColorBrush(ThemeService.GetResourceColor("TextPrimary", System.Windows.Media.Color.FromRgb(245, 245, 247)));
+        PreviewBgColor.Background = new SolidColorBrush(ThemeService.GetResourceColor("BgDeep", System.Windows.Media.Color.FromRgb(20, 20, 24)));
+
+        var pBg = ThemeService.TryParseColor(_settings.Current.PopupBgColor, out var c1)
+            ? c1 : ThemeService.GetResourceColor("BgDeep", System.Windows.Media.Color.FromRgb(24, 24, 30));
+        var pTxt = ThemeService.TryParseColor(_settings.Current.PopupTextColor, out var c2)
+            ? c2 : ThemeService.GetResourceColor("TextPrimary", System.Windows.Media.Color.FromRgb(248, 250, 252));
+        if (PreviewPopupBgColor != null) PreviewPopupBgColor.Background = new SolidColorBrush(pBg);
+        if (PreviewPopupTextColor != null) PreviewPopupTextColor.Background = new SolidColorBrush(pTxt);
+    }
+
+    private void SettingsPopupBgOpSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!IsLoaded) return;
+        double op = Math.Clamp(e.NewValue, 0.0, 1.0);
+        SettingsPopupBgOpText.Text = $"{(int)Math.Round(op * 100)}%";
+        _settings.Current.PopupOpacity = Math.Round(op, 2);
+        _settings.Save();
+    }
+
+    private void SettingsPopupTextOpSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!IsLoaded) return;
+        double op = Math.Clamp(e.NewValue, 0.0, 1.0);
+        SettingsPopupTextOpText.Text = $"{(int)Math.Round(op * 100)}%";
+        _settings.Current.PopupTextOpacity = Math.Round(op, 2);
+        _settings.Save();
+    }
+
+    private void BtnPickCustomColor_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement fe || fe.Tag is not string slot) return;
+        var current = slot switch
+        {
+            "accent" => ThemeService.GetResourceColor("AccentBlue", System.Windows.Media.Color.FromRgb(10, 132, 255)),
+            "title" => ThemeService.GetResourceColor("TextTitle", System.Windows.Media.Color.FromRgb(100, 210, 255)),
+            "text" => ThemeService.GetResourceColor("TextPrimary", System.Windows.Media.Color.FromRgb(245, 245, 247)),
+            "popup_bg" => ThemeService.TryParseColor(_settings.Current.PopupBgColor, out var pb) ? pb : ThemeService.GetResourceColor("BgDeep", System.Windows.Media.Color.FromRgb(24, 24, 30)),
+            "popup_text" => ThemeService.TryParseColor(_settings.Current.PopupTextColor, out var pt) ? pt : ThemeService.GetResourceColor("TextPrimary", System.Windows.Media.Color.FromRgb(248, 250, 252)),
+            _ => ThemeService.GetResourceColor("BgDeep", System.Windows.Media.Color.FromRgb(20, 20, 24))
+        };
+
+        using var dlg = new System.Windows.Forms.ColorDialog
+        {
+            AllowFullOpen = true,
+            FullOpen = true,
+            AnyColor = true,
+            Color = System.Drawing.Color.FromArgb(current.R, current.G, current.B)
+        };
+        if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+        {
+            var c = System.Windows.Media.Color.FromRgb(dlg.Color.R, dlg.Color.G, dlg.Color.B);
+            ApplyCustomColorSlot(slot, ThemeService.ToHex(c));
+        }
+    }
+
+    private void BtnResetCustomColors_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.Current.CustomAccentColor = "";
+        _settings.Current.CustomTitleColor = "";
+        _settings.Current.CustomTextColor = "";
+        _settings.Current.CustomBgColor = "";
+        _settings.Current.PopupBgColor = "";
+        _settings.Current.PopupTextColor = "";
+        ThemeService.ApplyTheme(_settings.Current);
+        _settings.Save();
+        BuildThemeSwatches();
+        UpdateCustomColorPreviews();
+    }
+
+    private void BtnQuickTheme_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu();
+        foreach (var preset in ThemeService.Presets)
+        {
+            bool active = string.Equals(preset.Id, ThemeService.Current.Id, StringComparison.OrdinalIgnoreCase);
+            var item = new MenuItem
+            {
+                Header = $"{(active ? "✓ " : "    ")}{preset.Name} — {preset.Subtitle}",
+                FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal
+            };
+            var id = preset.Id;
+            item.Click += (_, _) => SelectTheme(id);
+            menu.Items.Add(item);
+        }
+        menu.Items.Add(new Separator());
+        var customItem = new MenuItem { Header = "🎨 自由调色板（自选主题/标题/字体/背景色）..." };
+        customItem.Click += (_, _) => SwitchToPage("settings");
+        menu.Items.Add(customItem);
+
+        menu.PlacementTarget = BtnQuickTheme;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen = true;
+    }
+
+    private void BtnToggleSidebar_Click(object sender, RoutedEventArgs e)
+    {
+        _sidebarCollapsed = !_sidebarCollapsed;
+        if (_sidebarCollapsed)
+        {
+            if (SidebarCol.ActualWidth >= 160)
+                _savedSidebarWidth = SidebarCol.ActualWidth;
+            SidebarCol.MinWidth = 0;
+            SidebarCol.Width = new GridLength(0);
+            SidebarBorder.Visibility = Visibility.Collapsed;
+            SidebarSplitter.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            SidebarBorder.Visibility = Visibility.Visible;
+            SidebarSplitter.Visibility = Visibility.Visible;
+            SidebarCol.MinWidth = 168;
+            SidebarCol.Width = new GridLength(Math.Clamp(_savedSidebarWidth, 168, 360));
+        }
+        SidebarToggleArrow.Data = Geometry.Parse(_sidebarCollapsed ? "M 1,1 L 5,5.5 L 1,10" : "M 5,1 L 1,5.5 L 5,10");
+        BtnToggleSidebar.ToolTip = _sidebarCollapsed ? "向右展开左侧导航栏" : "向左收起左侧导航栏（让阅读与翻译区更大）";
+    }
+
     private void BtnWinMin_Click(object sender, RoutedEventArgs e)
     {
         AbortRecordingIfActive();
@@ -1012,6 +1411,15 @@ public partial class MainWindow : Window
 
     private void BtnWinMax_Click(object sender, RoutedEventArgs e) =>
         WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+
+    private void Window_StateChanged(object? sender, EventArgs e)
+    {
+        if (IconWinMax == null) return;
+        // Authentic Windows 11 Restore double-square icon when maximized, single crisp square when normal!
+        IconWinMax.Data = Geometry.Parse(WindowState == WindowState.Maximized
+            ? "M 2.5,0.5 L 9.5,0.5 L 9.5,7.5 M 0.5,2.5 L 7.5,2.5 L 7.5,9.5 L 0.5,9.5 Z"
+            : "M 0.5,0.5 L 9.5,0.5 L 9.5,9.5 L 0.5,9.5 Z");
+    }
 
     private void BtnWinClose_Click(object sender, RoutedEventArgs e)
     {
@@ -1030,6 +1438,842 @@ public partial class MainWindow : Window
         else
         {
             _recorderHook.Dispose();
+            _docReader.Dispose();
         }
+    }
+
+    // ===== Page 2B: Zhiyun-Style Document Reader & Translator (PDF / Word / TXT) =====
+    private void RefreshRecentDocs()
+    {
+        if (RecentDocsList == null) return;
+        var list = _settings.Current.RecentDocuments
+            .Where(d => !string.IsNullOrWhiteSpace(d.FilePath))
+            .OrderByDescending(d => d.LastOpenedAt)
+            .Take(20)
+            .Select(d => new RecentDocRowView(d))
+            .ToList();
+        RecentDocsList.ItemsSource = list;
+        RecentDocsEmptyHint.Visibility = list.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        BtnClearRecentDocs.Visibility = list.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void RecordRecentDocument(string path, int pageIndex, int pageCount)
+    {
+        long size = 0;
+        try { size = new FileInfo(path).Length; } catch { }
+        var list = _settings.Current.RecentDocuments;
+        list.RemoveAll(d => string.Equals(d.FilePath, path, StringComparison.OrdinalIgnoreCase));
+        list.Insert(0, new RecentDocItem
+        {
+            FilePath = path,
+            FileName = System.IO.Path.GetFileName(path),
+            FileSizeBytes = size,
+            LastPageIndex = Math.Max(0, pageIndex),
+            PageCount = Math.Max(1, pageCount),
+            LastOpenedAt = DateTime.Now
+        });
+        if (list.Count > 25) list.RemoveRange(25, list.Count - 25);
+        _settings.Save();
+        RefreshRecentDocs();
+    }
+
+    private void UpdateCurrentRecentPage(int pageIndex)
+    {
+        if (!_docReader.IsLoaded) return;
+        var item = _settings.Current.RecentDocuments.FirstOrDefault(d =>
+            string.Equals(d.FilePath, _docReader.FilePath, StringComparison.OrdinalIgnoreCase));
+        if (item != null)
+        {
+            item.LastPageIndex = Math.Max(0, pageIndex);
+            item.PageCount = Math.Max(1, _docReader.PageCount);
+            item.LastOpenedAt = DateTime.Now;
+            _settings.Save();
+            RefreshRecentDocs();
+        }
+    }
+
+    private void ShowReaderHomeTab()
+    {
+        ReaderTabHome.SetResourceReference(Border.BackgroundProperty, "BgSurface");
+        ReaderTabHomeText.SetResourceReference(TextBlock.ForegroundProperty, "AccentBlue");
+        ReaderTabDoc.SetResourceReference(Border.BackgroundProperty, "BgTabBar");
+
+        ReaderEmptyState.Visibility = Visibility.Visible;
+        ReaderModeBar.Visibility = Visibility.Collapsed;
+        ReaderPdfControls.Visibility = Visibility.Collapsed;
+        ReaderAnnotateBar.Visibility = Visibility.Collapsed;
+        ReaderPagesBar.Visibility = Visibility.Collapsed;
+        ReaderSearchBar.Visibility = Visibility.Collapsed;
+        ReaderPdfScroll.Visibility = Visibility.Collapsed;
+        ReaderPagesGridScroll.Visibility = Visibility.Collapsed;
+        ReaderTextViewer.Visibility = Visibility.Collapsed;
+        RefreshRecentDocs();
+    }
+
+    private void ShowReaderDocTab()
+    {
+        if (!_docReader.IsLoaded)
+        {
+            ShowReaderHomeTab();
+            return;
+        }
+        ReaderTabDoc.Visibility = Visibility.Visible;
+        ReaderTabDoc.SetResourceReference(Border.BackgroundProperty, "BgSurface");
+        ReaderTabHome.SetResourceReference(Border.BackgroundProperty, "BgTabBar");
+        ReaderTabHomeText.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
+
+        ReaderEmptyState.Visibility = Visibility.Collapsed;
+        ReaderModeBar.Visibility = Visibility.Visible;
+        ReaderPdfControls.Visibility = _docReader.Kind == ReaderDocKind.Pdf && ReaderModePage.IsChecked == true
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        ApplyReaderViewMode();
+    }
+
+    private void ReaderTabHome_Click(object sender, MouseButtonEventArgs e) => ShowReaderHomeTab();
+    private void ReaderTabDoc_Click(object sender, MouseButtonEventArgs e) => ShowReaderDocTab();
+
+    private void BtnReaderCloseDoc_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        ClearReaderSearchState();
+        _annotService.LoadForDocument("");
+        _selectedPdfPages.Clear();
+        _docReader.CloseCurrent();
+        _currentPdfPage = null;
+        ReaderTabDoc.Visibility = Visibility.Collapsed;
+        ShowReaderHomeTab();
+    }
+
+    private void ReaderOpenCard_Click(object sender, MouseButtonEventArgs e) => BtnReaderOpen_Click(sender, e);
+
+    private async void RecentDocItem_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.Tag is string path)
+        {
+            if (!File.Exists(path))
+            {
+                System.Windows.MessageBox.Show($"该文件已移动或删除：\n{path}", "文件不存在", MessageBoxButton.OK, MessageBoxImage.Warning);
+                _settings.Current.RecentDocuments.RemoveAll(d => string.Equals(d.FilePath, path, StringComparison.OrdinalIgnoreCase));
+                _settings.Save();
+                RefreshRecentDocs();
+                return;
+            }
+            var saved = _settings.Current.RecentDocuments.FirstOrDefault(d => string.Equals(d.FilePath, path, StringComparison.OrdinalIgnoreCase));
+            await OpenReaderDocumentAsync(path, saved?.LastPageIndex ?? 0);
+        }
+    }
+
+    private void BtnRemoveRecentDoc_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is FrameworkElement fe && fe.Tag is string path)
+        {
+            _settings.Current.RecentDocuments.RemoveAll(d => string.Equals(d.FilePath, path, StringComparison.OrdinalIgnoreCase));
+            _settings.Save();
+            RefreshRecentDocs();
+        }
+    }
+
+    private void BtnClearRecentDocs_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.Current.RecentDocuments.Clear();
+        _settings.Save();
+        RefreshRecentDocs();
+    }
+
+    private async void BtnReaderOpen_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "选择要阅读翻译的文献或文档",
+            Filter = "支持的文献 (*.pdf;*.docx;*.txt;*.md)|*.pdf;*.docx;*.txt;*.md|PDF 论文 (*.pdf)|*.pdf|Word 文档 (*.docx)|*.docx|文本文件 (*.txt;*.md)|*.txt;*.md|所有文件 (*.*)|*.*"
+        };
+        if (dlg.ShowDialog() != true) return;
+        await OpenReaderDocumentAsync(dlg.FileName);
+    }
+
+    private void PageReader_DragOver(object sender, System.Windows.DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop)
+            ? System.Windows.DragDropEffects.Copy
+            : System.Windows.DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private async void PageReader_Drop(object sender, System.Windows.DragEventArgs e)
+    {
+        if (e.Data.GetData(System.Windows.DataFormats.FileDrop) is string[] files && files.Length > 0)
+        {
+            await OpenReaderDocumentAsync(files[0]);
+        }
+    }
+
+    private async System.Threading.Tasks.Task OpenReaderDocumentAsync(string path, int startPageIndex = 0)
+    {
+        ReaderTabDoc.Visibility = Visibility.Visible;
+        ReaderDocTitle.Text = "⏳ 正在载入...";
+        var (ok, msg) = await _docReader.LoadFileAsync(path);
+        if (!ok)
+        {
+            ReaderTabDoc.Visibility = Visibility.Collapsed;
+            System.Windows.MessageBox.Show(msg, "打开文献失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ShowReaderHomeTab();
+            return;
+        }
+
+        ReaderDocTitle.Text = _docReader.FileName;
+        ClearReaderSearchState();
+        _annotService.LoadForDocument(path);
+        _selectedPdfPages.Clear();
+        ReaderDictCard.Visibility = Visibility.Collapsed;
+        ReaderTermsCard.Visibility = Visibility.Collapsed;
+        SyncReaderBottomVisibility();
+        _readerPageIndex = Math.Clamp(startPageIndex, 0, Math.Max(0, _docReader.PageCount - 1));
+        _readerZoom = 1.0;
+        ReaderZoomText.Text = "100%";
+
+        RecordRecentDocument(path, _readerPageIndex, _docReader.PageCount);
+
+        if (_docReader.Kind == ReaderDocKind.Pdf)
+        {
+            ReaderModePage.IsChecked = true;
+            ShowReaderDocTab();
+            ReaderPdfScroll.UpdateLayout();
+            _readerBaseFitWidth = Math.Max(680, ReaderPdfScroll.ActualWidth - 28);
+            await ShowPdfPageAsync(_readerPageIndex);
+        }
+        else
+        {
+            ReaderModeText.IsChecked = true;
+            ShowReaderDocTab();
+            ReaderTextViewer.Text = _docReader.FullPlainText;
+            ReaderTextViewer.ScrollToHome();
+        }
+    }
+
+    private async System.Threading.Tasks.Task ShowPdfPageAsync(int pageIndex, bool resetScroll = true)
+    {
+        if (!_docReader.IsLoaded || _docReader.Kind != ReaderDocKind.Pdf) return;
+        pageIndex = Math.Clamp(pageIndex, 0, Math.Max(0, _docReader.PageCount - 1));
+        _readerPageIndex = pageIndex;
+        ReaderPageText.Text = $"{pageIndex + 1} / {_docReader.PageCount}";
+        ReaderPdfOverlay.Children.Clear();
+        UpdateCurrentRecentPage(pageIndex);
+
+        double prevH = ReaderPdfScroll.HorizontalOffset;
+        double prevV = ReaderPdfScroll.VerticalOffset;
+
+        double dispW = _readerBaseFitWidth * _readerZoom;
+        var dpi = VisualTreeHelper.GetDpi(this);
+        // Exact 1:1 physical pixel rendering via Chromium PDFium (FPDF_LCD_TEXT ClearType) — zero resampling blur!
+        int exactPhysW = (int)Math.Clamp(Math.Round(dispW * dpi.DpiScaleX), 320, 6400);
+
+        _currentPdfPage = await _docReader.RenderPdfPageAsync(pageIndex, exactPhysW, dpi.DpiScaleX, dpi.DpiScaleY);
+        if (_currentPdfPage?.PageImage == null) return;
+
+        // NearestNeighbor at exact 1:1 physical pixel size prevents WPF from blurring LCD ClearType RGB subpixels!
+        RenderOptions.SetBitmapScalingMode(ReaderPdfImage, BitmapScalingMode.NearestNeighbor);
+        ReaderPdfImage.Source = _currentPdfPage.PageImage;
+        double exactDipW = _currentPdfPage.PageImage.PixelWidth / dpi.DpiScaleX;
+        double exactDipH = _currentPdfPage.PageImage.PixelHeight / dpi.DpiScaleY;
+        ReaderPdfImage.Width = exactDipW;
+        ReaderPdfImage.Height = exactDipH;
+        ReaderPdfAnnotLayer.Width = exactDipW;
+        ReaderPdfAnnotLayer.Height = exactDipH;
+        ReaderPdfOverlay.Width = exactDipW;
+        ReaderPdfOverlay.Height = exactDipH;
+
+        ReaderTextViewer.Text = _currentPdfPage.PlainText;
+        ApplyReaderViewMode();
+        if (resetScroll)
+        {
+            ReaderPdfScroll.ScrollToTop();
+        }
+        else
+        {
+            ReaderPdfScroll.ScrollToHorizontalOffset(prevH);
+            ReaderPdfScroll.ScrollToVerticalOffset(prevV);
+        }
+        RenderCurrentPageAnnotations();
+        DrawCurrentPageSearchHighlights();
+    }
+
+    /// <summary>
+    /// Smoothly zooms the PDF anchored directly at the mouse cursor (or viewport center for +/- buttons),
+    /// keeping the exact word under the pointer rock-steady just like Zhiyun & Edge!
+    /// </summary>
+    private void ZoomPdfAroundPoint(double newZoom, System.Windows.Point? mouseInScrollViewport)
+    {
+        if (_currentPdfPage == null) return;
+        newZoom = Math.Clamp(newZoom, 0.4, 4.0);
+        if (Math.Abs(newZoom - _readerZoom) < 0.001) return;
+
+        double oldW = Math.Max(1, ReaderPdfImage.Width);
+        double oldH = Math.Max(1, ReaderPdfImage.Height);
+
+        System.Windows.Point anchorView = mouseInScrollViewport
+            ?? new System.Windows.Point(ReaderPdfScroll.ViewportWidth * 0.5, ReaderPdfScroll.ViewportHeight * 0.5);
+
+        // Compute normalized point on the PDF image directly beneath the anchor
+        double hostLeftInContent = Math.Max(0, (ReaderPdfScroll.ViewportWidth - 12 - oldW) * 0.5) + 6;
+        double hostTopInContent = 6;
+        double contentX = ReaderPdfScroll.HorizontalOffset + anchorView.X;
+        double contentY = ReaderPdfScroll.VerticalOffset + anchorView.Y;
+        double normX = Math.Clamp((contentX - hostLeftInContent) / oldW, 0.0, 1.0);
+        double normY = Math.Clamp((contentY - hostTopInContent) / oldH, 0.0, 1.0);
+
+        _readerZoom = newZoom;
+        double newW = _readerBaseFitWidth * _readerZoom;
+        double newH = newW / Math.Max(0.25, _currentPdfPage.AspectRatio);
+
+        // Temporary smooth scaling during active zoom until Chromium PDFium crisp 1:1 re-render settles (100ms)
+        RenderOptions.SetBitmapScalingMode(ReaderPdfImage, BitmapScalingMode.HighQuality);
+        ReaderPdfImage.Width = newW;
+        ReaderPdfImage.Height = newH;
+        ReaderPdfAnnotLayer.Width = newW;
+        ReaderPdfAnnotLayer.Height = newH;
+        ReaderPdfOverlay.Width = newW;
+        ReaderPdfOverlay.Height = newH;
+        ReaderPdfOverlay.Children.Clear();
+        RenderCurrentPageAnnotations();
+        ReaderZoomText.Text = $"{(int)Math.Round(_readerZoom * 100)}%";
+
+        ReaderPdfScroll.UpdateLayout();
+        double newHostLeft = Math.Max(0, (ReaderPdfScroll.ViewportWidth - 12 - newW) * 0.5) + 6;
+        double targetH = Math.Max(0, newHostLeft + normX * newW - anchorView.X);
+        double targetV = Math.Max(0, hostTopInContent + normY * newH - anchorView.Y);
+        ReaderPdfScroll.ScrollToHorizontalOffset(targetH);
+        ReaderPdfScroll.ScrollToVerticalOffset(targetV);
+
+        if (_pdfZoomDebounce == null)
+        {
+            _pdfZoomDebounce = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+            _pdfZoomDebounce.Tick += async (_, _) =>
+            {
+                _pdfZoomDebounce.Stop();
+                await ShowPdfPageAsync(_readerPageIndex, resetScroll: false);
+            };
+        }
+        _pdfZoomDebounce.Stop();
+        _pdfZoomDebounce.Start();
+    }
+
+    private void ReaderPdfScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (Keyboard.Modifiers == ModifierKeys.Control && _currentPdfPage != null)
+        {
+            e.Handled = true;
+            double factor = e.Delta > 0 ? 1.12 : (1.0 / 1.12);
+            var mousePt = e.GetPosition(ReaderPdfScroll);
+            ZoomPdfAroundPoint(_readerZoom * factor, mousePt);
+        }
+    }
+
+    private async void BtnReaderFitWidth_Click(object sender, RoutedEventArgs e)
+    {
+        if (_docReader.Kind != ReaderDocKind.Pdf) return;
+        ReaderPdfScroll.UpdateLayout();
+        _readerBaseFitWidth = Math.Max(680, ReaderPdfScroll.ActualWidth - 40);
+        _readerZoom = 1.0;
+        ReaderZoomText.Text = "100%";
+        await ShowPdfPageAsync(_readerPageIndex, resetScroll: false);
+    }
+
+    private void SyncReaderBottomVisibility()
+    {
+        bool anyVisible = ReaderTermsCard.Visibility == Visibility.Visible || ReaderDictCard.Visibility == Visibility.Visible;
+        ReaderBottomPanel.Visibility = anyVisible ? Visibility.Visible : Visibility.Collapsed;
+        ReaderBottomSplitter.Visibility = anyVisible ? Visibility.Visible : Visibility.Collapsed;
+        ReaderBottomSplitterRow.Height = anyVisible ? new GridLength(9) : new GridLength(0);
+        ReaderBottomRow.Height = anyVisible ? new GridLength(0.55, GridUnitType.Star) : GridLength.Auto;
+        ReaderBottomRow.MinHeight = anyVisible ? 70 : 0;
+    }
+
+    private void ApplyReaderViewMode()
+    {
+        if (!_docReader.IsLoaded || ReaderEmptyState.Visibility == Visibility.Visible) return;
+        bool isPdf = _docReader.Kind == ReaderDocKind.Pdf;
+        bool textMode = !isPdf || ReaderModeText.IsChecked == true;
+        bool annotMode = isPdf && ReaderModeAnnotate.IsChecked == true;
+        bool pagesMode = isPdf && ReaderModePages.IsChecked == true;
+        bool readMode = isPdf && !textMode && !annotMode && !pagesMode;
+
+        ReaderPdfControls.Visibility = readMode ? Visibility.Visible : Visibility.Collapsed;
+        ReaderAnnotateBar.Visibility = annotMode ? Visibility.Visible : Visibility.Collapsed;
+        ReaderPagesBar.Visibility = pagesMode ? Visibility.Visible : Visibility.Collapsed;
+
+        ReaderPdfScroll.Visibility = (readMode || annotMode) ? Visibility.Visible : Visibility.Collapsed;
+        ReaderPagesGridScroll.Visibility = pagesMode ? Visibility.Visible : Visibility.Collapsed;
+        ReaderTextViewer.Visibility = textMode ? Visibility.Visible : Visibility.Collapsed;
+
+        if (pagesMode)
+            _ = RefreshPageThumbnailsAsync();
+        else if (readMode || annotMode)
+            RenderCurrentPageAnnotations();
+    }
+
+    private void ReaderViewMode_Changed(object sender, RoutedEventArgs e)
+    {
+        if (ReaderPdfScroll == null) return;
+        ApplyReaderViewMode();
+    }
+
+    private async void BtnReaderPrevPage_Click(object sender, RoutedEventArgs e)
+    {
+        if (_readerPageIndex > 0) await ShowPdfPageAsync(_readerPageIndex - 1);
+    }
+
+    private async void BtnReaderNextPage_Click(object sender, RoutedEventArgs e)
+    {
+        if (_readerPageIndex + 1 < _docReader.PageCount) await ShowPdfPageAsync(_readerPageIndex + 1);
+    }
+
+    private void BtnReaderZoomIn_Click(object sender, RoutedEventArgs e)
+    {
+        ZoomPdfAroundPoint(_readerZoom + 0.15, null);
+    }
+
+    private void BtnReaderZoomOut_Click(object sender, RoutedEventArgs e)
+    {
+        ZoomPdfAroundPoint(_readerZoom - 0.15, null);
+    }
+
+    private async void BtnReaderTranslatePage_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentPdfPage == null || string.IsNullOrWhiteSpace(_currentPdfPage.PlainText)) return;
+        var text = ChkReaderMergeLines.IsChecked == true
+            ? DocumentReaderService.CleanAcademicLineBreaks(_currentPdfPage.PlainText)
+            : _currentPdfPage.PlainText;
+        await TranslateReaderSelectionAsync(text);
+    }
+
+    // PDF Smart Zhiyun-Style Interaction:
+    // - Drag on BLANK space (or Space+Drag / Middle-Drag / dark margin) -> Smooth Hand-Pan!
+    // - Drag starting ON TEXT -> Highlight & Select -> Instant Right-Pane Translation!
+    private bool IsOverPdfText(System.Windows.Point overlayPt)
+    {
+        if (_currentPdfPage == null || _currentPdfPage.Words.Count == 0) return false;
+        double w = Math.Max(1, ReaderPdfOverlay.Width);
+        double h = Math.Max(1, ReaderPdfOverlay.Height);
+        double nx = overlayPt.X / w;
+        double ny = overlayPt.Y / h;
+
+        const double padX = 0.008;
+        const double padY = 0.006;
+        foreach (var wb in _currentPdfPage.Words)
+        {
+            var r = wb.NormRect;
+            if (nx >= r.Left - padX && nx <= r.Right + padX && ny >= r.Top - padY && ny <= r.Bottom + padY)
+                return true;
+        }
+        return false;
+    }
+
+    private void BeginPdfPan(System.Windows.Point scrollPt)
+    {
+        _pdfPanning = true;
+        _pdfDragging = false;
+        _pdfPanStartPt = scrollPt;
+        _pdfPanStartH = ReaderPdfScroll.HorizontalOffset;
+        _pdfPanStartV = ReaderPdfScroll.VerticalOffset;
+        ReaderPdfHost.Cursor = System.Windows.Input.Cursors.SizeAll;
+        ReaderPdfScroll.Cursor = System.Windows.Input.Cursors.SizeAll;
+        ReaderPdfScroll.CaptureMouse();
+    }
+
+    private void EndPdfPan()
+    {
+        if (!_pdfPanning) return;
+        _pdfPanning = false;
+        if (ReaderPdfScroll.IsMouseCaptured) ReaderPdfScroll.ReleaseMouseCapture();
+        ReaderPdfScroll.Cursor = System.Windows.Input.Cursors.Arrow;
+    }
+
+    private static bool IsInsideScrollBar(DependencyObject? d)
+    {
+        while (d != null)
+        {
+            if (d is System.Windows.Controls.Primitives.ScrollBar ||
+                d is System.Windows.Controls.Primitives.Thumb ||
+                d is System.Windows.Controls.Primitives.RepeatButton)
+                return true;
+            d = VisualTreeHelper.GetParent(d);
+        }
+        return false;
+    }
+
+    private void ReaderPdfScroll_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        // Never hijack clicks on the horizontal/vertical ScrollBar thumb or track!
+        if (IsInsideScrollBar(e.OriginalSource as DependencyObject)) return;
+        // Clicking margin outside the PDF page -> start hand-pan immediately!
+        if (_currentPdfPage == null || _pdfDragging || _pdfPanning) return;
+        BeginPdfPan(e.GetPosition(ReaderPdfScroll));
+        e.Handled = true;
+    }
+
+    private void ReaderPdfScroll_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Middle && _currentPdfPage != null)
+        {
+            BeginPdfPan(e.GetPosition(ReaderPdfScroll));
+            e.Handled = true;
+        }
+    }
+
+    private void ReaderPdfScroll_PreviewMouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (!_pdfPanning) return;
+        var pt = e.GetPosition(ReaderPdfScroll);
+        ReaderPdfScroll.ScrollToHorizontalOffset(_pdfPanStartH - (pt.X - _pdfPanStartPt.X));
+        ReaderPdfScroll.ScrollToVerticalOffset(_pdfPanStartV - (pt.Y - _pdfPanStartPt.Y));
+    }
+
+    private void ReaderPdfScroll_PreviewMouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_pdfPanning && (e.ChangedButton == MouseButton.Left || e.ChangedButton == MouseButton.Middle))
+        {
+            EndPdfPan();
+            e.Handled = true;
+        }
+    }
+
+    private async void ReaderPdfHost_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_currentPdfPage == null) return;
+        var pt = e.GetPosition(ReaderPdfOverlay);
+
+        // In "注释" mode, route mouse down to active annotation tool (Space+Drag still pans!)
+        if (HandleAnnotMouseDown(pt))
+        {
+            e.Handled = true;
+            return;
+        }
+
+        double w = Math.Max(1, ReaderPdfOverlay.Width);
+        double h = Math.Max(1, ReaderPdfOverlay.Height);
+        double nx = Math.Clamp(pt.X / w, 0, 1);
+        double ny = Math.Clamp(pt.Y / h, 0, 1);
+        int hitIdx = Keyboard.IsKeyDown(Key.Space)
+            ? -1
+            : DocumentReaderService.FindNearestWordIndex(_currentPdfPage.Words, nx, ny, requireDirectHit: true);
+
+        // Blank area or Space held -> Zhiyun-style hand-pan drag!
+        if (hitIdx < 0)
+        {
+            BeginPdfPan(e.GetPosition(ReaderPdfScroll));
+            e.Handled = true;
+            return;
+        }
+
+        // Double-click a word -> instant word highlight, translate & rich dictionary lookup!
+        if (e.ClickCount == 2)
+        {
+            _pdfDragging = false;
+            var wordObj = _currentPdfPage.Words[hitIdx];
+            RenderPdfLinearHighlights(new List<PdfWordBox> { wordObj });
+            var cleanWord = Regex.Replace(wordObj.Text, @"^[^A-Za-z0-9]+|[^A-Za-z0-9\-']+$", "");
+            if (!string.IsNullOrWhiteSpace(cleanWord))
+            {
+                _ = TranslateReaderSelectionAsync(cleanWord);
+                await LookupReaderWordAsync(cleanWord);
+            }
+            e.Handled = true;
+            return;
+        }
+
+        // Start Zhiyun-style flowing linear text selection (NO rectangular drag box!)
+        _pdfDragging = true;
+        _pdfDragStart = pt;
+        _pdfSelectStartWordIdx = hitIdx;
+        _pdfSelectEndWordIdx = hitIdx;
+        RenderPdfLinearHighlights(new List<PdfWordBox> { _currentPdfPage.Words[hitIdx] });
+        ReaderPdfHost.CaptureMouse();
+        e.Handled = true;
+    }
+
+    private void ReaderPdfHost_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (_pdfPanning || _currentPdfPage == null) return;
+
+        var cur = e.GetPosition(ReaderPdfOverlay);
+        if (HandleAnnotMouseMove(cur)) return;
+
+        if (!_pdfDragging)
+        {
+            // Dynamic cursor feedback: I-Beam on text, Hand on blank space!
+            ReaderPdfHost.Cursor = (!Keyboard.IsKeyDown(Key.Space) && IsOverPdfText(cur))
+                ? System.Windows.Input.Cursors.IBeam
+                : System.Windows.Input.Cursors.Hand;
+            return;
+        }
+
+        if (_pdfSelectStartWordIdx < 0) return;
+        double w = Math.Max(1, ReaderPdfOverlay.Width);
+        double h = Math.Max(1, ReaderPdfOverlay.Height);
+        double nx = Math.Clamp(cur.X / w, 0, 1);
+        double ny = Math.Clamp(cur.Y / h, 0, 1);
+
+        int endIdx = DocumentReaderService.FindNearestWordIndex(_currentPdfPage.Words, nx, ny, requireDirectHit: false);
+        if (endIdx < 0 || endIdx == _pdfSelectEndWordIdx) return;
+
+        _pdfSelectEndWordIdx = endIdx;
+        var (_, matched) = DocumentReaderService.ExtractLinearSelection(_currentPdfPage.Words, _pdfSelectStartWordIdx, _pdfSelectEndWordIdx, mergeLineBreaks: false);
+        RenderPdfLinearHighlights(matched);
+    }
+
+    private async void ReaderPdfHost_MouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_annotDrawing)
+        {
+            HandleAnnotMouseUp(e.GetPosition(ReaderPdfOverlay));
+            return;
+        }
+        if (!_pdfDragging || _currentPdfPage == null) return;
+        _pdfDragging = false;
+        if (ReaderPdfHost.IsMouseCaptured) ReaderPdfHost.ReleaseMouseCapture();
+
+        var cur = e.GetPosition(ReaderPdfOverlay);
+        double moved = Math.Sqrt((cur.X - _pdfDragStart.X) * (cur.X - _pdfDragStart.X) + (cur.Y - _pdfDragStart.Y) * (cur.Y - _pdfDragStart.Y));
+        if (moved < 3 && _pdfSelectStartWordIdx == _pdfSelectEndWordIdx)
+        {
+            // Plain single click clears selection highlight cleanly
+            ReaderPdfOverlay.Children.Clear();
+            return;
+        }
+
+        if (_pdfSelectStartWordIdx < 0 || _pdfSelectEndWordIdx < 0) return;
+
+        bool mergeLines = ChkReaderMergeLines.IsChecked == true;
+        var (text, matched) = DocumentReaderService.ExtractLinearSelection(_currentPdfPage.Words, _pdfSelectStartWordIdx, _pdfSelectEndWordIdx, mergeLines);
+        RenderPdfLinearHighlights(matched);
+        if (!string.IsNullOrWhiteSpace(text))
+            await TranslateReaderSelectionAsync(text);
+    }
+
+    private void RenderPdfLinearHighlights(List<PdfWordBox> matched)
+    {
+        ReaderPdfOverlay.Children.Clear();
+        if (matched.Count == 0) return;
+
+        double w = ReaderPdfOverlay.Width;
+        double h = ReaderPdfOverlay.Height;
+        // Authentic Zhiyun / Edge continuous line-merged translucent blue text selection strips!
+        var stripBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(78, 22, 119, 255));
+        var strips = DocumentReaderService.MergeWordsIntoLineRects(matched);
+
+        foreach (var sr in strips)
+        {
+            var r = new System.Windows.Shapes.Rectangle
+            {
+                Fill = stripBrush,
+                Width = Math.Max(3, sr.Width * w + 2),
+                Height = Math.Max(3, sr.Height * h + 2),
+                RadiusX = 2,
+                RadiusY = 2
+            };
+            Canvas.SetLeft(r, Math.Max(0, sr.X * w - 1));
+            Canvas.SetTop(r, Math.Max(0, sr.Y * h - 1));
+            ReaderPdfOverlay.Children.Add(r);
+        }
+    }
+
+    private async void ReaderTextViewer_MouseUp(object sender, MouseButtonEventArgs e)
+    {
+        var sel = ReaderTextViewer.SelectedText?.Trim();
+        if (string.IsNullOrWhiteSpace(sel)) return;
+        if (ChkReaderMergeLines.IsChecked == true)
+            sel = DocumentReaderService.CleanAcademicLineBreaks(sel);
+        await TranslateReaderSelectionAsync(sel);
+    }
+
+    private async void ReaderLang_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || string.IsNullOrWhiteSpace(_readerSelectedOrig)) return;
+        await TranslateReaderSelectionAsync(_readerSelectedOrig);
+    }
+
+    private async System.Threading.Tasks.Task TranslateReaderSelectionAsync(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return;
+        int seq = ++_readerTranslateSeq;
+        _readerSelectedOrig = TranslateService.NormalizeAcademicText(text);
+
+        RenderReaderInteractiveOriginal(_readerSelectedOrig);
+        ReaderSpeedText.Text = "正在学术精译...";
+        ReaderTranslatedBox.Text = "正在进行学术排版预处理与精准翻译...";
+
+        var srcLang = (CmbReaderSrcLang.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "auto";
+        var tgtLang = (CmbReaderTgtLang.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "zh";
+        var domain = (CmbReaderDomain.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "general";
+
+        // Display matched domain terminology chips immediately!
+        var matchedTerms = _glossary.MatchTerms(_readerSelectedOrig, domain);
+        RenderReaderTermChips(matchedTerms);
+
+        var res = await _translate.TranslateAcademicAsync(_readerSelectedOrig, srcLang, tgtLang, domain, _glossary);
+        if (seq != _readerTranslateSeq) return;
+
+        ReaderTranslatedBox.Text = res.TranslatedText;
+        ReaderSpeedText.Text = $"⚡ {res.TranslateMs}ms · {res.EngineName}";
+    }
+
+    private void RenderReaderTermChips(List<AcademicTerm> terms)
+    {
+        ReaderTermsWrap.Children.Clear();
+        if (terms.Count == 0)
+        {
+            ReaderTermsCard.Visibility = Visibility.Collapsed;
+            SyncReaderBottomVisibility();
+            return;
+        }
+        ReaderTermsCard.Visibility = Visibility.Visible;
+        SyncReaderBottomVisibility();
+        foreach (var term in terms.Take(10))
+        {
+            var tb = new TextBlock
+            {
+                Text = $"{term.Term} → {term.Translation}",
+                FontSize = 11,
+                FontWeight = FontWeights.Medium
+            };
+            tb.SetResourceReference(TextBlock.ForegroundProperty, "AccentBlue");
+
+            var chip = new Border
+            {
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(7, 2, 7, 2),
+                Margin = new Thickness(0, 0, 5, 4),
+                Cursor = System.Windows.Input.Cursors.Hand,
+                ToolTip = $"点击复制：{term.Term} = {term.Translation}",
+                Child = tb
+            };
+            chip.SetResourceReference(Border.BackgroundProperty, "BgNavSelected");
+            chip.SetResourceReference(Border.BorderBrushProperty, "BorderStrong");
+            var copyVal = $"{term.Term}: {term.Translation}";
+            chip.MouseLeftButtonUp += (_, _) =>
+            {
+                BitmapHelper.SafeSetClipboardText(copyVal);
+                ReaderSpeedText.Text = $"已复制术语：{term.Term}";
+            };
+            ReaderTermsWrap.Children.Add(chip);
+        }
+    }
+
+    private void BtnReaderImportGlossary_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "导入自定义学科专业术语库",
+            Filter = "术语库文件 (*.csv;*.tsv;*.txt;*.json)|*.csv;*.tsv;*.txt;*.json|所有文件 (*.*)|*.*"
+        };
+        if (dlg.ShowDialog() != true) return;
+
+        var domain = (CmbReaderDomain.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "general";
+        var (added, msg) = _glossary.ImportGlossaryFile(dlg.FileName, domain);
+        System.Windows.MessageBox.Show(msg, added > 0 ? "导入成功" : "导入提示", MessageBoxButton.OK, added > 0 ? MessageBoxImage.Information : MessageBoxImage.Warning);
+        if (added > 0 && !string.IsNullOrWhiteSpace(_readerSelectedOrig))
+            _ = TranslateReaderSelectionAsync(_readerSelectedOrig);
+    }
+
+    private void RenderReaderInteractiveOriginal(string text)
+    {
+        ReaderOriginalBlock.Inlines.Clear();
+        ReaderOriginalBlock.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
+        var tokens = Regex.Split(text, @"([A-Za-z][A-Za-z\-']{1,30})");
+        foreach (var tok in tokens)
+        {
+            if (string.IsNullOrEmpty(tok)) continue;
+            if (Regex.IsMatch(tok, @"^[A-Za-z][A-Za-z\-']{1,30}$"))
+            {
+                bool inLocal = _dict.HasWord(tok);
+                var link = new Hyperlink(new Run(tok))
+                {
+                    TextDecorations = inLocal ? TextDecorations.Underline : null,
+                    Cursor = System.Windows.Input.Cursors.Hand,
+                    ToolTip = $"点击查词：{tok}"
+                };
+                link.SetResourceReference(Hyperlink.ForegroundProperty, inLocal ? "TextLink" : "TextPrimary");
+                var w = tok;
+                link.Click += async (_, _) => await LookupReaderWordAsync(w);
+                ReaderOriginalBlock.Inlines.Add(link);
+            }
+            else
+            {
+                ReaderOriginalBlock.Inlines.Add(new Run(tok));
+            }
+        }
+    }
+
+    private async System.Threading.Tasks.Task LookupReaderWordAsync(string word)
+    {
+        ReaderDictCard.Visibility = Visibility.Visible;
+        SyncReaderBottomVisibility();
+        ReaderDictWord.Text = word;
+        ReaderDictBody.Text = "正在查询大词典...";
+        var d = await _translate.LookupRichWordAsync(word);
+        _readerActiveWord = d;
+
+        ReaderDictWord.Text = d.Word;
+        BtnReaderSpeakWord.Content = !string.IsNullOrWhiteSpace(d.UsPhonetic) ? $"🔊 {d.UsPhonetic}" : "🔊 发音";
+
+        var sb = new System.Text.StringBuilder();
+        if (d.Tags.Count > 0) sb.AppendLine($"[{string.Join(" · ", d.Tags.Take(4))}]");
+        if (!string.IsNullOrWhiteSpace(d.FlatTranslation)) sb.AppendLine(d.FlatTranslation);
+        if (!string.IsNullOrWhiteSpace(d.WordForms)) sb.AppendLine($"🔄 {d.WordForms}");
+        if (d.Phrases.Count > 0)
+        {
+            sb.AppendLine("🔗 短语：" + string.Join("；", d.Phrases.Take(3).Select(p => $"{p.Phrase}({p.Translation})")));
+        }
+        ReaderDictBody.Text = sb.Length > 0 ? sb.ToString().Trim() : "未查到该词的详细释义。";
+    }
+
+    private void BtnReaderSpeakOrig_Click(object sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrWhiteSpace(_readerSelectedOrig))
+            SpeechService.Speak(_readerSelectedOrig.Length > 200 ? _readerSelectedOrig[..200] : _readerSelectedOrig, uk: false);
+    }
+
+    private void BtnReaderCopyOrig_Click(object sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrWhiteSpace(_readerSelectedOrig))
+            BitmapHelper.SafeSetClipboardText(_readerSelectedOrig);
+    }
+
+    private void BtnReaderCopyTrans_Click(object sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrWhiteSpace(ReaderTranslatedBox.Text))
+            BitmapHelper.SafeSetClipboardText(ReaderTranslatedBox.Text);
+    }
+
+    private void BtnReaderSaveVocab_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(_readerSelectedOrig) || string.IsNullOrWhiteSpace(ReaderTranslatedBox.Text)) return;
+        _dict.AddOrUpdateVocab(_readerSelectedOrig, "", ReaderTranslatedBox.Text.Trim(), _docReader.FileName, "文献摘录");
+        ReaderSpeedText.Text = "⭐ 已收藏到生词本";
+    }
+
+    private void BtnReaderSaveWord_Click(object sender, RoutedEventArgs e)
+    {
+        if (_readerActiveWord == null) return;
+        var d = _readerActiveWord;
+        var ph = !string.IsNullOrEmpty(d.UsPhonetic) ? d.UsPhonetic : d.UkPhonetic;
+        var tag = d.Tags.Count > 0 ? string.Join("/", d.Tags.Take(3)) : "文献生词";
+        var phSum = string.Join("；", d.Phrases.Take(2).Select(p => $"{p.Phrase}({p.Translation})"));
+        _dict.AddOrUpdateVocab(d.Word, ph, d.FlatTranslation, _readerSelectedOrig, tag, phSum);
+        ReaderSpeedText.Text = $"⭐ 已收藏「{d.Word}」";
+    }
+
+    private void BtnReaderSpeakWord_Click(object sender, RoutedEventArgs e)
+    {
+        if (_readerActiveWord != null) SpeechService.Speak(_readerActiveWord.Word, uk: false);
+    }
+
+    private void BtnReaderCloseDict_Click(object sender, RoutedEventArgs e)
+    {
+        ReaderDictCard.Visibility = Visibility.Collapsed;
+        SyncReaderBottomVisibility();
     }
 }

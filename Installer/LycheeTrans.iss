@@ -1,6 +1,9 @@
 ﻿; LycheeTrans Multi-Language Windows Installer Script (Inno Setup 6)
+; Keywords: Screenshot Translator, PDF Academic Literature Reader, Zhiyun Alternative, Chromium PDFium,
+; PDF Annotator, PDF Page Editor (Rotate/Delete/Extract/Split/Insert/Replace/Crop), WinRT Offline OCR,
+; Scrolling Screenshot, Screen Recorder, Pin & Annotate, CET-4/CET-6/KaoYan Offline Dictionary, Free Open Source
 #define MyAppName "LycheeTrans"
-#define MyAppVersion "1.0.3"
+#define MyAppVersion "1.0.4"
 #define MyAppPublisher "LycheeTrans Open Source"
 #define MyAppURL "https://github.com/Lychee666666/LycheeTrans"
 #define MyAppExeName "LycheeTrans.exe"

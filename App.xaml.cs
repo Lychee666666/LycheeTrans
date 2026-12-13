@@ -24,7 +24,12 @@ public partial class App : System.Windows.Application
     private const int HOTKEY_SELECTION = 9003;
     private const int HOTKEY_MAIN = 9004;
 
+    private const string SingleInstanceMutexName = "SnapTrans_SingleInstance_Mutex";
+    private const string ActivateMainEventName = "LycheeTrans_ActivateMain_Event";
+
     private Mutex? _singleInstanceMutex;
+    private EventWaitHandle? _activateEvent;
+    private volatile bool _exiting;
     private SettingsService _settings = null!;
     private DictionaryService _dict = null!;
     private GalleryService _gallery = null!;
@@ -48,15 +53,24 @@ public partial class App : System.Windows.Application
         base.OnStartup(e);
         InstallGlobalExceptionGuards();
 
-        _singleInstanceMutex = new Mutex(true, "SnapTrans_SingleInstance_Mutex", out bool isNew);
+        _singleInstanceMutex = new Mutex(true, SingleInstanceMutexName, out bool isNew);
         if (!isNew)
         {
-            System.Windows.MessageBox.Show("LycheeTrans 已经在后台运行（查看右下角系统托盘图标）。", "LycheeTrans");
+            // Directly wake and bring the running instance to the foreground — no annoying popup!
+            try
+            {
+                using var ev = EventWaitHandle.OpenExisting(ActivateMainEventName);
+                ev.Set();
+            }
+            catch { }
             Shutdown();
             return;
         }
 
+        StartSingleInstanceWakeListener();
+
         _settings = new SettingsService();
+        ThemeService.ApplyTheme(_settings.Current);
         _dict = new DictionaryService();
         _gallery = new GalleryService(_settings);
         _ocr = new OcrService();
@@ -250,7 +264,7 @@ public partial class App : System.Windows.Application
             else if (id == HOTKEY_MAIN)
             {
                 handled = true;
-                _mainWindow.SwitchToPage("lookup");
+                _mainWindow.BringToFront();
             }
         }
         return IntPtr.Zero;
@@ -296,8 +310,36 @@ public partial class App : System.Windows.Application
         menu.Items.Add("✕ 退出 LycheeTrans", null, (_, _) => Dispatcher.Invoke(ExitApp));
 
         _trayIcon.ContextMenuStrip = menu;
-        _trayIcon.DoubleClick += (_, _) => Dispatcher.Invoke(() => _mainWindow.SwitchToPage("lookup"));
+        _trayIcon.DoubleClick += (_, _) => Dispatcher.Invoke(() => _mainWindow.BringToFront());
         _trayIcon.ShowBalloonTip(2500, "LycheeTrans 已就绪", $"{report.Summary}\n翻译：{shotHk} | 截屏/长截屏/录屏：{barHk}", ToolTipIcon.Info);
+    }
+
+    private void StartSingleInstanceWakeListener()
+    {
+        try
+        {
+            _activateEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ActivateMainEventName);
+            var t = new Thread(() =>
+            {
+                while (!_exiting)
+                {
+                    try
+                    {
+                        if (_activateEvent.WaitOne(500) && !_exiting)
+                        {
+                            Dispatcher.BeginInvoke(() => _mainWindow?.BringToFront());
+                        }
+                    }
+                    catch { break; }
+                }
+            })
+            {
+                IsBackground = true,
+                Name = "LycheeTrans_WakeListener"
+            };
+            t.Start();
+        }
+        catch { }
     }
 
     private void InstallGlobalExceptionGuards()
@@ -660,6 +702,9 @@ public partial class App : System.Windows.Application
 
     private void ExitApp()
     {
+        _exiting = true;
+        try { _activateEvent?.Set(); _activateEvent?.Dispose(); } catch { }
+
         if (_recorder.IsActive)
             _ = _recorder.StopAndSaveAsync();
 

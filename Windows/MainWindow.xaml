@@ -2,24 +2,26 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="LycheeTrans"
-        Width="1080" Height="710"
-        MinWidth="880" MinHeight="580"
+        Width="1160" Height="740"
+        MinWidth="760" MinHeight="500"
         WindowStartupLocation="CenterScreen"
-        Background="{StaticResource BgDeep}"
-        Foreground="{StaticResource TextPrimary}"
+        Background="{DynamicResource BgDeep}"
+        Foreground="{DynamicResource TextPrimary}"
         FontFamily="Segoe UI Variable Display, Microsoft YaHei UI, Segoe UI"
+        PreviewKeyDown="Window_PreviewKeyDown"
+        StateChanged="Window_StateChanged"
         Closing="Window_Closing">
     <WindowChrome.WindowChrome>
-        <WindowChrome CaptionHeight="40" ResizeBorderThickness="6" GlassFrameThickness="1" CornerRadius="14" UseAeroCaptionButtons="False"/>
+        <WindowChrome CaptionHeight="30" ResizeBorderThickness="6" GlassFrameThickness="1" CornerRadius="14" UseAeroCaptionButtons="False"/>
     </WindowChrome.WindowChrome>
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="228"/>
+            <ColumnDefinition x:Name="SidebarCol" Width="228" MinWidth="168" MaxWidth="360"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
-        <!-- Left macOS Translucent-Style Sidebar -->
-        <Border Grid.Column="0" Background="{StaticResource BgSidebar}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="0,0,1,0">
+        <!-- Left macOS Translucent-Style Sidebar (Collapsible!) -->
+        <Border x:Name="SidebarBorder" Grid.Column="0" Background="{DynamicResource BgSidebar}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,1,0">
             <DockPanel LastChildFill="True">
                 <!-- Brand Header -->
                 <StackPanel DockPanel.Dock="Top" Margin="18,22,16,18">
@@ -28,8 +30,8 @@
                             <Image x:Name="BrandIconImage" Width="34" Height="34" RenderOptions.BitmapScalingMode="HighQuality"/>
                         </Border>
                         <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="LycheeTrans" FontSize="17" FontWeight="Bold" Foreground="#F5F5F7"/>
-                            <TextBlock Text="截图 · 翻译 · 词典工作室" FontSize="11" Foreground="#71717A" Margin="0,1,0,0"/>
+                            <TextBlock Text="LycheeTrans" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                            <TextBlock Text="截图 · 翻译 · 词典工作室" FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="0,1,0,0"/>
                         </StackPanel>
                     </StackPanel>
 
@@ -38,17 +40,18 @@
                 </StackPanel>
 
                 <!-- Bottom Status Pill -->
-                <Border DockPanel.Dock="Bottom" Margin="12,0,12,14" Background="#14FFFFFF" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="11,9">
+                <Border DockPanel.Dock="Bottom" Margin="12,0,12,14" Background="{DynamicResource BgPill}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="11,9">
                     <StackPanel>
-                        <TextBlock x:Name="SidebarStatsLine1" Text="词典：0 词 · 生词：0 词" Foreground="#E4E4E7" FontSize="11.5"/>
-                        <TextBlock x:Name="SidebarStatsLine2" Text="图库：0 张 · 热键就绪" Foreground="#71717A" FontSize="11" Margin="0,3,0,0"/>
+                        <TextBlock x:Name="SidebarStatsLine1" Text="词典：0 词 · 生词：0 词" Foreground="{DynamicResource TextPrimary}" FontSize="11.5"/>
+                        <TextBlock x:Name="SidebarStatsLine2" Text="图库：0 张 · 热键就绪" Foreground="{DynamicResource TextMuted}" FontSize="11" Margin="0,3,0,0"/>
                     </StackPanel>
                 </Border>
 
-                <!-- Navigation Menu -->
+                <!-- Navigation Menu (Gallery is default home page!) -->
                 <StackPanel Margin="2,0">
-                    <RadioButton x:Name="NavLookup" Content="🔍   查词与翻译" Style="{StaticResource SidebarNavItem}" IsChecked="True" Checked="Nav_Checked"/>
-                    <RadioButton x:Name="NavGallery" Content="🖼   截图图库" Style="{StaticResource SidebarNavItem}" Checked="Nav_Checked"/>
+                    <RadioButton x:Name="NavGallery" Content="🖼   截图图库" Style="{StaticResource SidebarNavItem}" IsChecked="True" Checked="Nav_Checked"/>
+                    <RadioButton x:Name="NavReader" Content="📄   文献阅读翻译" Style="{StaticResource SidebarNavItem}" Checked="Nav_Checked"/>
+                    <RadioButton x:Name="NavLookup" Content="🔍   查词与翻译" Style="{StaticResource SidebarNavItem}" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavVocab" Content="📚   生词本与打印" Style="{StaticResource SidebarNavItem}" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavDict" Content="📖   词典管理" Style="{StaticResource SidebarNavItem}" Checked="Nav_Checked"/>
                     <RadioButton x:Name="NavHotkeys" Content="⌨️   快捷键设置" Style="{StaticResource SidebarNavItem}" Checked="Nav_Checked"/>
@@ -60,29 +63,37 @@
         <!-- Right Content Workspace with Custom Seamless Caption Bar -->
         <Grid Grid.Column="1">
             <Grid.RowDefinitions>
-                <RowDefinition Height="40"/>
+                <RowDefinition Height="30"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <!-- Seamless Top Caption Bar -->
-            <DockPanel Grid.Row="0" Margin="26,6,12,0" LastChildFill="False">
-                <TextBlock Text="LycheeTrans" Foreground="#52525B" FontSize="12" VerticalAlignment="Center"/>
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True">
-                    <Button Content="─" ToolTip="最小化" Click="BtnWinMin_Click" Style="{StaticResource CaptionButton}"/>
-                    <Button Content="□" ToolTip="最大化 / 还原" Click="BtnWinMax_Click" Style="{StaticResource CaptionButton}"/>
-                    <Button Content="✕" ToolTip="最小化到托盘" Click="BtnWinClose_Click" Style="{StaticResource CaptionButton}" Margin="2,0,0,0"/>
+            <!-- Seamless Top Caption Bar (Authentic Windows 11 Fluent Vector Controls + 1-Click Theme Picker) -->
+            <DockPanel Grid.Row="0" Margin="12,0,4,0" LastChildFill="False">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
+                    <Button x:Name="BtnQuickTheme" Content="🎨 配色" ToolTip="一键切换应用主题配色（暗夜 / 知云清爽白 / 护眼绿 / 暖纸 / 自由调色）" Click="BtnQuickTheme_Click" Style="{StaticResource GhostToolButton}" FontSize="11.5" Padding="9,4" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                    <Border Width="1" Height="14" Background="{DynamicResource BorderSubtle}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                    <Button ToolTip="最小化" Click="BtnWinMin_Click" Style="{StaticResource CaptionButton}">
+                        <Path Data="M 0,5 L 10,5" Width="10" Height="10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.2" SnapsToDevicePixels="True"/>
+                    </Button>
+                    <Button ToolTip="最大化 / 还原" Click="BtnWinMax_Click" Style="{StaticResource CaptionButton}">
+                        <Path x:Name="IconWinMax" Data="M 0.5,0.5 L 9.5,0.5 L 9.5,9.5 L 0.5,9.5 Z" Width="10" Height="10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.2" SnapsToDevicePixels="True"/>
+                    </Button>
+                    <Button ToolTip="最小化到托盘" Click="BtnWinClose_Click" Style="{StaticResource CaptionCloseButton}">
+                        <Path Data="M 1,1 L 9,9 M 9,1 L 1,9" Width="10" Height="10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.25" StrokeStartLineCap="Round" StrokeEndLineCap="Round" SnapsToDevicePixels="True"/>
+                    </Button>
                 </StackPanel>
             </DockPanel>
 
-            <Grid Grid.Row="1" Margin="28,8,28,22">
+            <Grid Grid.Row="1" Margin="22,2,22,12">
 
             <!-- PAGE 1: Lookup & Translate -->
-            <Grid x:Name="PageLookup" Visibility="Visible">
+            <Grid x:Name="PageLookup" Visibility="Collapsed">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="140"/>
+                    <RowDefinition Height="150" MinHeight="80"/>
+                    <RowDefinition Height="10"/>
                     <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="*" MinHeight="120"/>
                 </Grid.RowDefinitions>
 
                 <Grid Grid.Row="0" Margin="0,0,0,12">
@@ -91,8 +102,8 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0" Margin="0,0,12,0">
-                        <TextBlock Text="查词与实时翻译" FontSize="20" FontWeight="Bold"/>
-                        <TextBlock Text="支持本地词典 0ms 秒查与有道/AI 整段翻译 · 回车查询，Shift+Enter 换行" Foreground="{StaticResource TextSecondary}" FontSize="12.5" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                        <TextBlock Text="查词与实时翻译" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextTitle}"/>
+                        <TextBlock Text="支持本地词典 0ms 秒查与有道/AI 整段翻译 · 回车查询，Shift+Enter 换行" Foreground="{DynamicResource TextSecondary}" FontSize="12.5" Margin="0,3,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <ComboBox x:Name="CmbMainSrcLang" Width="100" Margin="0,0,6,0" SelectedIndex="0">
@@ -119,18 +130,28 @@
                     </StackPanel>
                 </Grid>
 
-                <Border Grid.Row="1" Style="{StaticResource SettingsCard}" Padding="10" Margin="0,0,0,12">
+                <Border Grid.Row="1" Style="{StaticResource SettingsCard}" Padding="10" Margin="0">
                     <TextBox x:Name="InputQueryBox" Background="Transparent" Foreground="{StaticResource TextPrimary}" CaretBrush="#38BDF8"
                              BorderThickness="0" FontSize="15" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
-                             KeyDown="InputQueryBox_KeyDown"/>
+                             PreviewKeyDown="InputQueryBox_PreviewKeyDown"/>
                 </Border>
 
-                <DockPanel Grid.Row="2" Margin="0,0,0,10">
+                <GridSplitter Grid.Row="2" Height="10" HorizontalAlignment="Stretch" VerticalAlignment="Center" Background="Transparent" Cursor="SizeNS" ToolTip="上下拖动调整输入框与译文框高度">
+                    <GridSplitter.Template>
+                        <ControlTemplate TargetType="GridSplitter">
+                            <Grid Background="Transparent">
+                                <Border Width="44" Height="3.5" CornerRadius="2" Background="{DynamicResource BgSplitter}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Grid>
+                        </ControlTemplate>
+                    </GridSplitter.Template>
+                </GridSplitter>
+
+                <DockPanel Grid.Row="3" Margin="0,2,0,10">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="翻译与词典释义" Foreground="#38BDF8" FontWeight="SemiBold" FontSize="14"/>
-                        <TextBlock x:Name="ManualSpeedText" Foreground="{StaticResource TextSecondary}" FontSize="12" Margin="10,2,0,0"/>
-                        <TextBlock x:Name="ManualPhoneticText" Foreground="#93C5FD" FontSize="12.5" Margin="10,2,0,0"/>
-                        <TextBlock x:Name="ManualTagText" Foreground="#FDE68A" FontSize="12" Margin="8,2,0,0"/>
+                        <TextBlock Text="翻译与词典释义" Foreground="{DynamicResource TextTitle}" FontWeight="SemiBold" FontSize="14"/>
+                        <TextBlock x:Name="ManualSpeedText" Foreground="{DynamicResource TextSecondary}" FontSize="12" Margin="10,2,0,0"/>
+                        <TextBlock x:Name="ManualPhoneticText" Foreground="{DynamicResource TextLink}" FontSize="12.5" Margin="10,2,0,0"/>
+                        <TextBlock x:Name="ManualTagText" Foreground="#D97706" FontSize="12" Margin="8,2,0,0"/>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                         <Button Content="⭐ 收入生词本" Click="BtnManualSaveVocab_Click" Style="{StaticResource PrimaryButton}" Background="#D97706" Padding="12,6" Margin="0,0,8,0"/>
@@ -138,14 +159,14 @@
                     </StackPanel>
                 </DockPanel>
 
-                <Border Grid.Row="3" Style="{StaticResource SettingsCard}" Padding="12" Margin="0">
-                    <TextBox x:Name="ManualResultBox" Background="Transparent" Foreground="#F8FAFC" IsReadOnly="True"
+                <Border Grid.Row="4" Style="{StaticResource SettingsCard}" Padding="12" Margin="0">
+                    <TextBox x:Name="ManualResultBox" Background="Transparent" Foreground="{DynamicResource TextPrimary}" IsReadOnly="True"
                              BorderThickness="0" FontSize="15.5" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
                 </Border>
             </Grid>
 
-            <!-- PAGE 2: Screenshot Gallery -->
-            <Grid x:Name="PageGallery" Visibility="Collapsed">
+            <!-- PAGE 2: Screenshot Gallery (Default Home Page) -->
+            <Grid x:Name="PageGallery" Visibility="Visible">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
@@ -157,10 +178,12 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0" Margin="0,0,12,0">
-                        <TextBlock Text="截图图库" FontSize="20" FontWeight="Bold"/>
-                        <TextBlock x:Name="GallerySubtitle" Text="自动保存你的历史截图，随时一键 Ctrl+V 复制、贴图、重译或清理" Foreground="{StaticResource TextSecondary}" FontSize="12.5" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                        <TextBlock Text="截图图库" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextTitle}"/>
+                        <TextBlock x:Name="GallerySubtitle" Text="自动保存你的历史截图，随时一键 Ctrl+V 复制、贴图、重译或清理" Foreground="{DynamicResource TextSecondary}" FontSize="12.5" Margin="0,3,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="卡片大小：" Foreground="{DynamicResource TextMuted}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                        <Slider x:Name="GallerySizeSlider" Width="86" Minimum="210" Maximum="420" Value="272" VerticalAlignment="Center" Margin="0,0,12,0" Cursor="Hand" ToolTip="拖动自由缩放图库截图卡片大小" ValueChanged="GallerySizeSlider_ValueChanged"/>
                         <Button Content="📁 更改图库位置" Click="BtnBrowseGallery_Click" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0"/>
                         <Button Content="📂 打开图库文件夹" Click="BtnOpenGalleryFolder_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0"/>
                         <Button Content="🗑 清空全部截图" Click="BtnClearGallery_Click" Style="{StaticResource DangerButton}"/>
@@ -176,25 +199,491 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Width="244" Background="#162032" BorderBrush="#243247" BorderThickness="1" CornerRadius="10" Margin="0,0,14,14" Padding="10">
+                                <Border Width="{Binding CardWidth}" Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="12" Margin="0,0,16,16" Padding="12">
                                     <StackPanel>
-                                        <Border Height="126" Background="#0B1120" CornerRadius="6" ClipToBounds="True" Margin="0,0,0,8" Cursor="Hand" Tag="{Binding Source}" MouseLeftButtonDown="GalleryThumb_Click" ToolTip="点击查看大图">
-                                            <Image Source="{Binding Thumbnail}" Stretch="Uniform"/>
+                                        <Border Height="{Binding ThumbHeight}" Background="{DynamicResource BgCanvas}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" ClipToBounds="True" Margin="0,0,0,9" Cursor="Hand" Tag="{Binding Source}" MouseLeftButtonDown="GalleryThumb_Click" ToolTip="点击查看大图">
+                                            <Image Source="{Binding Thumbnail}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
                                         </Border>
-                                        <TextBlock Text="{Binding TimeAndSize}" Foreground="#94A3B8" FontSize="11"/>
-                                        <TextBlock Text="{Binding Summary}" Foreground="#E2E8F0" FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,3,0,8" ToolTip="{Binding Summary}"/>
-                                        <WrapPanel>
-                                            <Button Content="📋 复制" Tag="{Binding Source}" Click="BtnGalleryCopy_Click" Style="{StaticResource PrimaryButton}" Padding="8,4" FontSize="11.5" Margin="0,0,5,0"/>
-                                            <Button Content="🌐 翻译" Tag="{Binding Source}" Click="BtnGalleryTranslate_Click" Style="{StaticResource SecondaryButton}" Padding="8,4" FontSize="11.5" Margin="0,0,5,0"/>
-                                            <Button Content="📌 贴图" Tag="{Binding Source}" Click="BtnGalleryPin_Click" Style="{StaticResource SecondaryButton}" Padding="8,4" FontSize="11.5" Margin="0,0,5,0"/>
-                                            <Button Content="🗑" Tag="{Binding Source}" Click="BtnGalleryDelete_Click" Style="{StaticResource DangerButton}" Padding="7,4" FontSize="11.5"/>
-                                        </WrapPanel>
+                                        <DockPanel Margin="0,0,0,3">
+                                            <Button DockPanel.Dock="Right" Content="🗑" ToolTip="删除此截图" Tag="{Binding Source}" Click="BtnGalleryDelete_Click" Style="{StaticResource GhostToolButton}" Foreground="#EF4444" Padding="5,1" FontSize="12" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding TimeAndSize}" Foreground="{DynamicResource TextMuted}" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                        </DockPanel>
+                                        <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource TextPrimary}" FontSize="12.5" TextTrimming="CharacterEllipsis" Margin="0,2,0,11" ToolTip="{Binding Summary}"/>
+                                        <UniformGrid Columns="3">
+                                            <Button Content="📋 复制" Tag="{Binding Source}" Click="BtnGalleryCopy_Click" Style="{StaticResource PrimaryButton}" Padding="0,6" FontSize="11.5" Margin="0,0,6,0"/>
+                                            <Button Content="🌐 翻译" Tag="{Binding Source}" Click="BtnGalleryTranslate_Click" Style="{StaticResource SecondaryButton}" Padding="0,6" FontSize="11.5" Margin="3,0,3,0"/>
+                                            <Button Content="📌 贴图" Tag="{Binding Source}" Click="BtnGalleryPin_Click" Style="{StaticResource SecondaryButton}" Padding="0,6" FontSize="11.5" Margin="6,0,0,0"/>
+                                        </UniformGrid>
                                     </StackPanel>
                                 </Border>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </ScrollViewer>
+            </Grid>
+
+            <!-- PAGE 2B: Authentic Zhiyun-Style Document Reader & Translator (PDF / Word / TXT) -->
+            <Grid x:Name="PageReader" Visibility="Collapsed" Margin="-6,0,-10,-12" AllowDrop="True" DragOver="PageReader_DragOver" Drop="PageReader_Drop">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.48*" MinWidth="320"/>
+                    <ColumnDefinition Width="10"/>
+                    <ColumnDefinition Width="1*" MinWidth="260"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- LEFT HALF: Zhiyun Tab Bar + Mode Bar + Centered Zoom/Page Bar + Home/Recent or Document Viewport -->
+                <Border Grid.Column="0" Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1,1,1,0" CornerRadius="10,10,0,0" ClipToBounds="True">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="36"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- Row 0: Zhiyun-Style Top Tab Bar (首页 + Current Document Tab + Open New +) -->
+                        <Border Grid.Row="0" Background="{DynamicResource BgTabBar}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="8,4,8,0">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
+                                <!-- Home Tab -->
+                                <Border x:Name="ReaderTabHome" Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1,1,1,0" CornerRadius="7,7,0,0" Padding="12,5" Margin="0,0,4,0" Cursor="Hand" MouseLeftButtonDown="ReaderTabHome_Click">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="🏠" FontSize="12" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="ReaderTabHomeText" Text="首页" Foreground="{DynamicResource AccentBlue}" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Active Document Tab (shown when a doc is open) -->
+                                <Border x:Name="ReaderTabDoc" Visibility="Collapsed" Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1,1,1,0" CornerRadius="7,7,0,0" Padding="11,5,8,5" Margin="0,0,4,0" MaxWidth="320" Cursor="Hand" MouseLeftButtonDown="ReaderTabDoc_Click">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="📄" FontSize="12" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="ReaderDocTitle" Text="未命名文献" Foreground="{DynamicResource TextPrimary}" FontSize="12" FontWeight="Medium" TextTrimming="CharacterEllipsis" MaxWidth="245" VerticalAlignment="Center"/>
+                                        <Button Content="✕" ToolTip="关闭当前文献返回首页" Click="BtnReaderCloseDoc_Click" Style="{StaticResource GhostToolButton}" Padding="4,0" Margin="6,0,0,0" FontSize="10.5"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- + Open New Document Button -->
+                                <Button Content="+" ToolTip="打开新的 PDF / Word / TXT 文献" Click="BtnReaderOpen_Click" Style="{StaticResource GhostToolButton}" Width="28" Height="26" FontSize="16" FontWeight="Medium" Padding="0,-2,0,0" VerticalAlignment="Center" Margin="2,0,0,3"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Row 1: Zhiyun Mode Bar (Left: Open/Save/Undo/Redo, Center: 阅读 / 注释 / 页面 / 纯文本, Right: 查找 / 译本页) -->
+                        <Border x:Name="ReaderModeBar" Grid.Row="1" Visibility="Collapsed" Background="{DynamicResource BgToolbar}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="8,2">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Content="📂" ToolTip="打开新文献" Click="BtnReaderOpen_Click" Style="{StaticResource GhostToolButton}" FontSize="13" Padding="6,3"/>
+                                    <Button Content="💾" ToolTip="保存注释 / 另存为 PDF" Click="BtnReaderSaveDoc_Click" Style="{StaticResource GhostToolButton}" FontSize="13" Padding="6,3"/>
+                                    <Border Width="1" Height="15" Background="{DynamicResource BorderSubtle}" Margin="4,0"/>
+                                    <Button x:Name="BtnAnnotUndo" Content="↶" ToolTip="撤销注释 (Ctrl+Z)" Click="BtnAnnotUndo_Click" Style="{StaticResource GhostToolButton}" FontSize="14" Padding="6,2"/>
+                                    <Button x:Name="BtnAnnotRedo" Content="↷" ToolTip="重做注释 (Ctrl+Y)" Click="BtnAnnotRedo_Click" Style="{StaticResource GhostToolButton}" FontSize="14" Padding="6,2"/>
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <RadioButton x:Name="ReaderModePage" Content="阅读" IsChecked="True" GroupName="ReaderMode" Style="{StaticResource ReaderModeTab}" Checked="ReaderViewMode_Changed"/>
+                                    <RadioButton x:Name="ReaderModeAnnotate" Content="注释" GroupName="ReaderMode" Style="{StaticResource ReaderModeTab}" Checked="ReaderViewMode_Changed"/>
+                                    <RadioButton x:Name="ReaderModePages" Content="页面" GroupName="ReaderMode" Style="{StaticResource ReaderModeTab}" Checked="ReaderViewMode_Changed"/>
+                                    <RadioButton x:Name="ReaderModeText" Content="纯文本" GroupName="ReaderMode" Style="{StaticResource ReaderModeTab}" Checked="ReaderViewMode_Changed"/>
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button x:Name="BtnReaderToggleSearch" Content="🔍 查找" ToolTip="全文查找（支持跨页搜索，快捷键 Ctrl+F）" Click="BtnReaderToggleSearch_Click" Style="{StaticResource GhostToolButton}" FontSize="12" Padding="7,4" Margin="0,0,2,0"/>
+                                    <Button Content="🌐 译本页" ToolTip="整页翻译当前页面" Click="BtnReaderTranslatePage_Click" Style="{StaticResource GhostToolButton}" Foreground="{DynamicResource AccentBlue}" FontWeight="SemiBold" FontSize="12" Padding="7,4"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <!-- Row 2: Contextual Sub-Toolbar (switches cleanly between 阅读 / 注释 / 页面!) -->
+                        <Grid Grid.Row="2">
+                            <!-- Sub-Bar A: 阅读 (Zoom & Pagination) -->
+                            <Border x:Name="ReaderPdfControls" Visibility="Collapsed" Background="{DynamicResource BgToolbar}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="8,4">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Button Content="−" ToolTip="缩小 (Ctrl+滚轮)" Click="BtnReaderZoomOut_Click" Style="{StaticResource GhostToolButton}" Width="26" Height="26" FontSize="15" Padding="0,-2,0,0"/>
+                                    <Border Background="{DynamicResource BgInput}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="8,2" Margin="3,0">
+                                        <TextBlock x:Name="ReaderZoomText" Text="100%" Foreground="{DynamicResource TextPrimary}" FontSize="12" FontWeight="Medium" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <Button Content="+" ToolTip="放大至 400% 原生超清 (Ctrl+滚轮)" Click="BtnReaderZoomIn_Click" Style="{StaticResource GhostToolButton}" Width="26" Height="26" FontSize="15" Padding="0,-2,0,0"/>
+
+                                    <Border Width="1" Height="16" Background="{DynamicResource BorderSubtle}" Margin="10,0"/>
+                                    <Button Content="↔ 适宽" ToolTip="一键充满左侧阅读区宽度" Click="BtnReaderFitWidth_Click" Style="{StaticResource GhostToolButton}" FontSize="12" Padding="8,3"/>
+                                    <Border Width="1" Height="16" Background="{DynamicResource BorderSubtle}" Margin="10,0"/>
+
+                                    <Button Content="◀" ToolTip="上一页" Click="BtnReaderPrevPage_Click" Style="{StaticResource GhostToolButton}" Width="26" Height="26" FontSize="11"/>
+                                    <Border Background="{DynamicResource BgInput}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="10,2" Margin="4,0">
+                                        <TextBlock x:Name="ReaderPageText" Text="1 / 1" Foreground="{DynamicResource TextPrimary}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <Button Content="▶" ToolTip="下一页" Click="BtnReaderNextPage_Click" Style="{StaticResource GhostToolButton}" Width="26" Height="26" FontSize="11"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Sub-Bar B: 注释 (Full Zhiyun-Style PDF Annotation Studio!) -->
+                            <Border x:Name="ReaderAnnotateBar" Visibility="Collapsed" Background="{DynamicResource BgToolbar}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="6,4">
+                                <WrapPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <RadioButton x:Name="AnnotToolHighlight" Content="🖍 高亮" Tag="Highlight" IsChecked="True" GroupName="PdfAnnotTool" Style="{StaticResource ReaderModeTab}" Padding="7,4" FontSize="11.5" ToolTip="划选 PDF 文字自动精准高亮" Checked="AnnotTool_Checked"/>
+                                    <RadioButton x:Name="AnnotToolArea" Content="▧ 区域" Tag="AreaHighlight" GroupName="PdfAnnotTool" Style="{StaticResource ReaderModeTab}" Padding="7,4" FontSize="11.5" ToolTip="框选任意图片/公式/表格区域高亮" Checked="AnnotTool_Checked"/>
+                                    <RadioButton x:Name="AnnotToolStrike" Content="S̶ 删除" Tag="Strikethrough" GroupName="PdfAnnotTool" Style="{StaticResource ReaderModeTab}" Padding="7,4" FontSize="11.5" ToolTip="划选文字添加删除线" Checked="AnnotTool_Checked"/>
+                                    <RadioButton x:Name="AnnotToolUnderline" Content="U̲ 下划" Tag="Underline" GroupName="PdfAnnotTool" Style="{StaticResource ReaderModeTab}" Padding="7,4" FontSize="11.5" ToolTip="划选文字添加下划线" Checked="AnnotTool_Checked"/>
+                                    <RadioButton x:Name="AnnotToolSquiggly" Content="〰 波浪" Tag="Squiggly" GroupName="PdfAnnotTool" Style="{StaticResource ReaderModeTab}" Padding="7,4" FontSize="11.5" ToolTip="划选文字添加波浪线" Checked="AnnotTool_Checked"/>
+
+                                    <Border Width="1" Height="16" Background="{DynamicResource BorderSubtle}" Margin="4,0"/>
+
+                                    <RadioButton x:Name="AnnotToolFreeText" Content="T 文字" Tag="FreeText" GroupName="PdfAnnotTool" Style="{StaticResource ReaderModeTab}" Padding="7,4" FontSize="11.5" ToolTip="点击页面任意处直接输入文字批注" Checked="AnnotTool_Checked"/>
+                                    <RadioButton x:Name="AnnotToolTextBox" Content="🗊 框注" Tag="TextBox" GroupName="PdfAnnotTool" Style="{StaticResource ReaderModeTab}" Padding="7,4" FontSize="11.5" ToolTip="点击页面放置带边框的文本框注释" Checked="AnnotTool_Checked"/>
+                                    <RadioButton x:Name="AnnotToolNote" Content="💬 便签" Tag="StickyNote" GroupName="PdfAnnotTool" Style="{StaticResource ReaderModeTab}" Padding="7,4" FontSize="11.5" ToolTip="放置可点击展开的批注便签" Checked="AnnotTool_Checked"/>
+
+                                    <Border Width="1" Height="16" Background="{DynamicResource BorderSubtle}" Margin="4,0"/>
+
+                                    <RadioButton x:Name="AnnotToolInk" Content="✏️ 画笔" Tag="Ink" GroupName="PdfAnnotTool" Style="{StaticResource ReaderModeTab}" Padding="7,4" FontSize="11.5" ToolTip="自由手绘圈点批注" Checked="AnnotTool_Checked"/>
+                                    <RadioButton x:Name="AnnotToolEraser" Content="🧹 橡皮" Tag="Eraser" GroupName="PdfAnnotTool" Style="{StaticResource ReaderModeTab}" Padding="7,4" FontSize="11.5" ToolTip="点击或涂抹擦除任意注释" Checked="AnnotTool_Checked"/>
+
+                                    <Border Width="1" Height="16" Background="{DynamicResource BorderSubtle}" Margin="4,0"/>
+
+                                    <RadioButton x:Name="AnnotToolRect" Content="▢ 矩形" Tag="RectShape" GroupName="PdfAnnotTool" Style="{StaticResource ReaderModeTab}" Padding="6,4" FontSize="11.5" ToolTip="绘制矩形框" Checked="AnnotTool_Checked"/>
+                                    <RadioButton x:Name="AnnotToolEllipse" Content="◯ 椭圆" Tag="EllipseShape" GroupName="PdfAnnotTool" Style="{StaticResource ReaderModeTab}" Padding="6,4" FontSize="11.5" ToolTip="绘制椭圆圈" Checked="AnnotTool_Checked"/>
+                                    <RadioButton x:Name="AnnotToolArrow" Content="↗ 箭头" Tag="ArrowShape" GroupName="PdfAnnotTool" Style="{StaticResource ReaderModeTab}" Padding="6,4" FontSize="11.5" ToolTip="绘制指向箭头" Checked="AnnotTool_Checked"/>
+
+                                    <Border Width="1" Height="16" Background="{DynamicResource BorderSubtle}" Margin="5,0"/>
+
+                                    <!-- Live Annotation Color Picker -->
+                                    <StackPanel x:Name="AnnotColorPanel" Orientation="Horizontal" VerticalAlignment="Center"/>
+                                    <Button Content="🗑 清本页" ToolTip="清空当前页全部注释（可撤销）" Click="BtnAnnotClearPage_Click" Style="{StaticResource GhostToolButton}" FontSize="11" Padding="6,3" Margin="4,0,0,0"/>
+                                </WrapPanel>
+                            </Border>
+
+                            <!-- Sub-Bar C: 页面 (Full Zhiyun-Style PDF Page Manager!) -->
+                            <Border x:Name="ReaderPagesBar" Visibility="Collapsed" Background="{DynamicResource BgToolbar}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="8,5">
+                                <WrapPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <ComboBox x:Name="CmbPageQuickSelect" Width="108" MinHeight="26" Padding="7,2" FontSize="11.5" Margin="0,0,8,0" SelectionChanged="CmbPageQuickSelect_Changed" ToolTip="快速选择页面范围">
+                                        <ComboBoxItem Content="点选页面" Tag="manual" IsSelected="True"/>
+                                        <ComboBoxItem Content="全选全部页" Tag="all"/>
+                                        <ComboBoxItem Content="选择奇数页" Tag="odd"/>
+                                        <ComboBoxItem Content="选择偶数页" Tag="even"/>
+                                        <ComboBoxItem Content="仅选当前页" Tag="current"/>
+                                        <ComboBoxItem Content="取消全选" Tag="none"/>
+                                    </ComboBox>
+                                    <TextBlock x:Name="PagesSelectionInfo" Text="已选 1 页" Foreground="{DynamicResource TextMuted}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,8,0"/>
+
+                                    <Button Content="↺ 左转" ToolTip="将选中页面向左旋转 90°" Click="BtnPageRotateLeft_Click" Style="{StaticResource GhostToolButton}" FontSize="12" Padding="7,4"/>
+                                    <Button Content="↻ 右转" ToolTip="将选中页面向右旋转 90°" Click="BtnPageRotateRight_Click" Style="{StaticResource GhostToolButton}" FontSize="12" Padding="7,4"/>
+                                    <Button Content="🗑 删除" ToolTip="从 PDF 删除选中页面" Click="BtnPageDelete_Click" Style="{StaticResource GhostToolButton}" Foreground="#EF4444" FontSize="12" Padding="7,4"/>
+
+                                    <Border Width="1" Height="16" Background="{DynamicResource BorderSubtle}" Margin="6,0"/>
+
+                                    <Button Content="📤 提取" ToolTip="将选中页面单独提取导出为新的 PDF 文件" Click="BtnPageExtract_Click" Style="{StaticResource GhostToolButton}" FontSize="12" Padding="7,4"/>
+                                    <Button Content="🧩 拆分" ToolTip="拆分当前 PDF（按选中页一分为二 / 按每 N 页拆分 / 拆为单页）" Click="BtnPageSplit_Click" Style="{StaticResource GhostToolButton}" FontSize="12" Padding="7,4"/>
+
+                                    <Border Width="1" Height="16" Background="{DynamicResource BorderSubtle}" Margin="6,0"/>
+
+                                    <Button x:Name="BtnPageInsert" Content="📥 插入 ▾" ToolTip="插入空白页或从其他 PDF 插入页面" Click="BtnPageInsert_Click" Style="{StaticResource GhostToolButton}" FontSize="12" Padding="7,4"/>
+                                    <Button Content="🔄 替换" ToolTip="用其他 PDF 的页面替换当前选中页面" Click="BtnPageReplace_Click" Style="{StaticResource GhostToolButton}" FontSize="12" Padding="7,4"/>
+
+                                    <Border Width="1" Height="16" Background="{DynamicResource BorderSubtle}" Margin="6,0"/>
+
+                                    <Button x:Name="BtnPageCrop" Content="✂️ 裁剪 ▾" ToolTip="裁剪选中页面的多余白边（真实修改 PDF CropBox）" Click="BtnPageCrop_Click" Style="{StaticResource GhostToolButton}" FontSize="12" Padding="7,4"/>
+                                </WrapPanel>
+                            </Border>
+                        </Grid>
+
+                        <!-- Row 3: Full-Document Search Bar (Ctrl+F, searches across ALL PDF pages / Word / TXT!) -->
+                        <Border x:Name="ReaderSearchBar" Grid.Row="3" Visibility="Collapsed" Background="{DynamicResource BgToolbar}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="10,6">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                                    <TextBlock x:Name="ReaderSearchCountText" Text="" Foreground="{DynamicResource TextMuted}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <Button Content="▲" ToolTip="上一个匹配 (Shift+Enter)" Click="BtnReaderSearchPrev_Click" Style="{StaticResource GhostToolButton}" Width="26" Height="26" FontSize="10.5"/>
+                                    <Button Content="▼" ToolTip="下一个匹配 (Enter)" Click="BtnReaderSearchNext_Click" Style="{StaticResource GhostToolButton}" Width="26" Height="26" FontSize="10.5" Margin="2,0"/>
+                                    <Button Content="✕" ToolTip="关闭查找 (Esc)" Click="BtnReaderSearchClose_Click" Style="{StaticResource GhostToolButton}" Width="26" Height="26" FontSize="11" Margin="4,0,0,0"/>
+                                </StackPanel>
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="查找" Click="BtnReaderSearchRun_Click" Style="{StaticResource PrimaryButton}" Padding="11,4" FontSize="11.5" Margin="6,0,0,0"/>
+                                    <TextBox x:Name="ReaderSearchBox" Style="{StaticResource ModernTextBox}" MinHeight="28" FontSize="12.5" Padding="8,3"
+                                             ToolTip="输入要查找的单词或短语，按 Enter 跳转下一个匹配，支持跨整篇文档搜索"
+                                             PreviewKeyDown="ReaderSearchBox_PreviewKeyDown"
+                                             TextChanged="ReaderSearchBox_TextChanged"/>
+                                </DockPanel>
+                            </DockPanel>
+                        </Border>
+
+                        <!-- Row 4: Document Content Area (Home/Recent OR PDF Canvas OR Reflowable Text) -->
+                        <Grid Grid.Row="4" Background="{DynamicResource BgCanvas}">
+                            <!-- Zhiyun-Style Home View: Open Card + Recent Files Memory -->
+                            <ScrollViewer x:Name="ReaderEmptyState" Visibility="Visible" VerticalScrollBarVisibility="Auto" Background="{DynamicResource BgDeep}" Padding="24,20">
+                                <StackPanel MaxWidth="680">
+                                    <!-- Top Open Card (like Zhiyun's "打开" bar) -->
+                                    <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="12" Padding="18,15" Margin="0,0,0,16" Cursor="Hand" MouseLeftButtonDown="ReaderOpenCard_Click">
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Right" Text="支持拖拽 PDF / Word (.docx) / TXT →" Foreground="{DynamicResource TextMuted}" FontSize="12" VerticalAlignment="Center"/>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="📂" FontSize="20" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                                <TextBlock Text="打开文献" Foreground="{DynamicResource TextPrimary}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+
+                                    <!-- Recent Documents Card (like Zhiyun's "最近" list) -->
+                                    <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="12" Padding="18,16">
+                                        <StackPanel>
+                                            <DockPanel Margin="0,0,0,12">
+                                                <Button x:Name="BtnClearRecentDocs" DockPanel.Dock="Right" Content="🗑 清空记录" ToolTip="清空最近打开的文献记录" Click="BtnClearRecentDocs_Click" Style="{StaticResource GhostToolButton}" FontSize="11.5" Padding="8,3"/>
+                                                <TextBlock Text="最近" Foreground="{DynamicResource TextPrimary}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                            </DockPanel>
+
+                                            <TextBlock x:Name="RecentDocsEmptyHint" Text="暂无最近打开的文献，点击上方「打开文献」或直接把 PDF / Word 拖到这里即可开始阅读翻译。" Foreground="{DynamicResource TextMuted}" FontSize="12.5" TextWrapping="Wrap" Margin="0,8,0,12"/>
+
+                                            <ItemsControl x:Name="RecentDocsList">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Background="Transparent" CornerRadius="8" Padding="10,9" Margin="0,0,0,4" Cursor="Hand" Tag="{Binding FilePath}" MouseLeftButtonDown="RecentDocItem_Click">
+                                                            <Border.Style>
+                                                                <Style TargetType="Border">
+                                                                    <Style.Triggers>
+                                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                                            <Setter Property="Background" Value="{DynamicResource BgCardHover}"/>
+                                                                        </Trigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Border.Style>
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="Auto"/>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="Auto"/>
+                                                                    <ColumnDefinition Width="Auto"/>
+                                                                    <ColumnDefinition Width="Auto"/>
+                                                                </Grid.ColumnDefinitions>
+                                                                <Border Grid.Column="0" Background="{Binding BadgeBg}" CornerRadius="5" Padding="6,2" Margin="0,0,10,0" VerticalAlignment="Center">
+                                                                    <TextBlock Text="{Binding FileTypeBadge}" Foreground="White" FontSize="10" FontWeight="Bold"/>
+                                                                </Border>
+                                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+                                                                    <TextBlock Text="{Binding FileName}" Foreground="{DynamicResource TextPrimary}" FontSize="13" FontWeight="Medium" TextTrimming="CharacterEllipsis" ToolTip="{Binding FilePath}"/>
+                                                                    <TextBlock Text="{Binding PageHint}" Foreground="{DynamicResource TextMuted}" FontSize="11" Margin="0,2,0,0"/>
+                                                                </StackPanel>
+                                                                <TextBlock Grid.Column="2" Text="{Binding TimeText}" Foreground="{DynamicResource TextMuted}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                                                                <TextBlock Grid.Column="3" Text="{Binding SizeText}" Foreground="{DynamicResource TextMuted}" FontSize="11.5" Width="56" TextAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                                <Button Grid.Column="4" Content="✕" ToolTip="从最近记录移除" Tag="{Binding FilePath}" Click="BtnRemoveRecentDoc_Click" Style="{StaticResource GhostToolButton}" Padding="5,2" FontSize="11"/>
+                                                            </Grid>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </ScrollViewer>
+
+                            <!-- PDF Original Page Renderer with Ctrl+Wheel HiDPI Lossless Zoom, Blank-Area Hand Pan & Lifted Zhiyun Horizontal ScrollBar -->
+                            <ScrollViewer x:Name="ReaderPdfScroll" Visibility="Collapsed" Margin="0,0,0,16" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Background="{DynamicResource BgCanvas}" Padding="6,6,6,6"
+                                          PreviewMouseWheel="ReaderPdfScroll_PreviewMouseWheel"
+                                          MouseLeftButtonDown="ReaderPdfScroll_MouseDown"
+                                          PreviewMouseDown="ReaderPdfScroll_PreviewMouseDown"
+                                          PreviewMouseMove="ReaderPdfScroll_PreviewMouseMove"
+                                          PreviewMouseUp="ReaderPdfScroll_PreviewMouseUp">
+                                <Grid x:Name="ReaderPdfHost" HorizontalAlignment="Center" VerticalAlignment="Top" Cursor="IBeam"
+                                      UseLayoutRounding="True" SnapsToDevicePixels="True"
+                                      MouseLeftButtonDown="ReaderPdfHost_MouseDown"
+                                      MouseMove="ReaderPdfHost_MouseMove"
+                                      MouseLeftButtonUp="ReaderPdfHost_MouseUp">
+                                    <!-- Sibling shadow behind PDF image so DropShadowEffect NEVER downsamples HiDPI text! -->
+                                    <Border Background="White" CornerRadius="2" IsHitTestVisible="False">
+                                        <Border.Effect>
+                                            <DropShadowEffect BlurRadius="14" ShadowDepth="2" Opacity="0.22" Color="Black"/>
+                                        </Border.Effect>
+                                    </Border>
+                                    <Image x:Name="ReaderPdfImage" Stretch="Fill" UseLayoutRounding="True" SnapsToDevicePixels="True" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                    <!-- Persistent Vector Annotations Layer (scales cleanly with PDF zoom!) -->
+                                    <Canvas x:Name="ReaderPdfAnnotLayer" Background="Transparent" IsHitTestVisible="True"/>
+                                    <!-- Live Selection / Search Highlight / Drawing Preview Overlay -->
+                                    <Canvas x:Name="ReaderPdfOverlay" IsHitTestVisible="False"/>
+                                </Grid>
+                            </ScrollViewer>
+
+                            <!-- Visual PDF Page Thumbnail Manager Grid (for the "页面" Tab!) -->
+                            <ScrollViewer x:Name="ReaderPagesGridScroll" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Background="{DynamicResource BgCanvas}" Padding="16">
+                                <StackPanel>
+                                    <TextBlock x:Name="ReaderPagesStatusText" Text="单击选中/多选页面（按住 Ctrl 可多选），双击任意缩略图直接跳转阅读该页" Foreground="{DynamicResource TextMuted}" FontSize="12" Margin="2,0,0,12"/>
+                                    <WrapPanel x:Name="ReaderPagesThumbWrap"/>
+                                </StackPanel>
+                            </ScrollViewer>
+
+                            <!-- Reflowable Text Reader (for Word .docx / TXT / MD / PDF Text Mode) -->
+                            <TextBox x:Name="ReaderTextViewer" Visibility="Collapsed"
+                                     IsReadOnly="True" TextWrapping="Wrap"
+                                     Background="{DynamicResource BgSurface}" Foreground="{DynamicResource TextPrimary}" SelectionBrush="{DynamicResource AccentBlue}"
+                                     BorderThickness="0" Padding="20,16" FontSize="14.5"
+                                     VerticalScrollBarVisibility="Auto"
+                                     PreviewMouseLeftButtonUp="ReaderTextViewer_MouseUp"/>
+                        </Grid>
+                    </Grid>
+                </Border>
+
+                <!-- Visible Draggable Vertical Column Splitter (Left <-> Right) -->
+                <GridSplitter Grid.Column="1" Width="10" HorizontalAlignment="Stretch" Background="Transparent" Cursor="SizeWE" ToolTip="左右拖动调整文献区与翻译区宽度">
+                    <GridSplitter.Template>
+                        <ControlTemplate TargetType="GridSplitter">
+                            <Grid Background="Transparent">
+                                <Border Width="3.5" Height="44" CornerRadius="2" Background="{DynamicResource BgSplitter}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Grid>
+                        </ControlTemplate>
+                    </GridSplitter.Template>
+                </GridSplitter>
+
+                <!-- RIGHT HALF: Zhiyun-Style Academic Translation & Click-Word Dictionary Panel (Keeps bottom space for easy window resizing!) -->
+                <Border Grid.Column="2" Margin="0,0,0,14" Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="12" Padding="12">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="0.9*" MinHeight="75"/>
+                            <RowDefinition Height="9"/>
+                            <RowDefinition Height="1.15*" MinHeight="85"/>
+                            <RowDefinition x:Name="ReaderBottomSplitterRow" Height="0"/>
+                            <RowDefinition x:Name="ReaderBottomRow" Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- Row 0: Academic Discipline & Glossary Bar -->
+                        <DockPanel Grid.Row="0" Margin="0,0,0,7">
+                            <Button DockPanel.Dock="Right" Content="📚 导入术语库" ToolTip="导入自定义学科专业术语库（CSV / TSV / TXT / JSON），让翻译更贴合你的专业" Click="BtnReaderImportGlossary_Click" Style="{StaticResource SecondaryButton}" Padding="9,4" FontSize="11"/>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="🎓 学科：" Foreground="{DynamicResource AccentCyan}" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                <ComboBox x:Name="CmbReaderDomain" Width="134" MinHeight="28" Padding="6,2" FontSize="11.5" SelectedIndex="0" SelectionChanged="ReaderLang_Changed">
+                                    <ComboBoxItem Content="通用学术论文" Tag="general"/>
+                                    <ComboBoxItem Content="计算机 / AI" Tag="cs"/>
+                                    <ComboBoxItem Content="生物 / 医学" Tag="bio"/>
+                                    <ComboBoxItem Content="物理 / 数学 / 工程" Tag="phys"/>
+                                    <ComboBoxItem Content="经济 / 金融" Tag="econ"/>
+                                    <ComboBoxItem Content="化学 / 材料" Tag="chem"/>
+                                </ComboBox>
+                            </StackPanel>
+                        </DockPanel>
+
+                        <!-- Row 1: Language & Auto-Clean Controls -->
+                        <DockPanel Grid.Row="1" Margin="0,0,0,9">
+                            <CheckBox x:Name="ChkReaderMergeLines" DockPanel.Dock="Right" Content="🧹 去断行" IsChecked="True" Foreground="{DynamicResource TextSecondary}" FontSize="11.5" VerticalAlignment="Center" ToolTip="自动合并 PDF 硬换行、修复连字符断词与 Unicode 连字（知云同款学术排版预处理）" Cursor="Hand"/>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <ComboBox x:Name="CmbReaderSrcLang" Width="82" MinHeight="28" Padding="6,2" FontSize="11.5" SelectedIndex="0" SelectionChanged="ReaderLang_Changed">
+                                    <ComboBoxItem Content="自动" Tag="auto"/>
+                                    <ComboBoxItem Content="英语" Tag="en"/>
+                                    <ComboBoxItem Content="中文" Tag="zh"/>
+                                    <ComboBoxItem Content="日语" Tag="ja"/>
+                                    <ComboBoxItem Content="韩语" Tag="ko"/>
+                                    <ComboBoxItem Content="法语" Tag="fr"/>
+                                    <ComboBoxItem Content="德语" Tag="de"/>
+                                    <ComboBoxItem Content="俄语" Tag="ru"/>
+                                </ComboBox>
+                                <TextBlock Text="→" Foreground="{DynamicResource AccentBlue}" VerticalAlignment="Center" Margin="5,0"/>
+                                <ComboBox x:Name="CmbReaderTgtLang" Width="86" MinHeight="28" Padding="6,2" FontSize="11.5" SelectedIndex="0" SelectionChanged="ReaderLang_Changed">
+                                    <ComboBoxItem Content="简体中文" Tag="zh"/>
+                                    <ComboBoxItem Content="英语" Tag="en"/>
+                                    <ComboBoxItem Content="日语" Tag="ja"/>
+                                    <ComboBoxItem Content="韩语" Tag="ko"/>
+                                    <ComboBoxItem Content="法语" Tag="fr"/>
+                                    <ComboBoxItem Content="德语" Tag="de"/>
+                                    <ComboBoxItem Content="俄语" Tag="ru"/>
+                                </ComboBox>
+                            </StackPanel>
+                        </DockPanel>
+
+                        <!-- Row 2: Selected Original Paragraph (Clickable Words!) -->
+                        <Border Grid.Row="2" Background="{DynamicResource BgInput}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="11,9">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <DockPanel Margin="0,0,0,6">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                        <Button Content="🔊" ToolTip="朗读选中原文" Click="BtnReaderSpeakOrig_Click" Style="{StaticResource SecondaryButton}" Padding="6,2" Margin="0,0,4,0" FontSize="11"/>
+                                        <Button Content="复制" Click="BtnReaderCopyOrig_Click" Style="{StaticResource SecondaryButton}" Padding="6,2" FontSize="11"/>
+                                    </StackPanel>
+                                    <TextBlock Text="选中原文（点击任意单词查词典）" Foreground="{DynamicResource TextMuted}" FontSize="11.5" VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                                    <TextBlock x:Name="ReaderOriginalBlock" Text="在左侧框选或划选任意段落，此处将自动显示原文，点击单词可展开大词典…" Foreground="{DynamicResource TextSecondary}" FontSize="13.5" LineHeight="22" TextWrapping="Wrap"/>
+                                </ScrollViewer>
+                            </Grid>
+                        </Border>
+
+                        <!-- Row 3: Draggable Horizontal Splitter (Original <-> Translation) -->
+                        <GridSplitter Grid.Row="3" Height="9" HorizontalAlignment="Stretch" VerticalAlignment="Center" Background="Transparent" Cursor="SizeNS" ToolTip="上下拖动调整原文框与译文框高度">
+                            <GridSplitter.Template>
+                                <ControlTemplate TargetType="GridSplitter">
+                                    <Grid Background="Transparent">
+                                        <Border Width="42" Height="3.2" CornerRadius="2" Background="{DynamicResource BgSplitter}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </ControlTemplate>
+                            </GridSplitter.Template>
+                        </GridSplitter>
+
+                        <!-- Row 4: Real-Time Translation Output (Clean matching border, no jarring blue box!) -->
+                        <Border Grid.Row="4" Background="{DynamicResource BgInput}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="11,9">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <DockPanel Margin="0,0,0,6">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                        <Button Content="⭐ 收藏" Click="BtnReaderSaveVocab_Click" Padding="7,2" Margin="0,0,5,0" Background="#D97706" Foreground="White" BorderThickness="0" FontSize="11" Cursor="Hand"/>
+                                        <Button Content="复制译文" Click="BtnReaderCopyTrans_Click" Padding="7,2" Background="{DynamicResource AccentBlue}" Foreground="White" BorderThickness="0" FontSize="11" Cursor="Hand"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="学术译文" Foreground="{DynamicResource TextTitle}" FontSize="12" FontWeight="SemiBold"/>
+                                        <TextBlock x:Name="ReaderSpeedText" Foreground="{DynamicResource TextMuted}" FontSize="11" Margin="8,1,0,0" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <TextBox x:Name="ReaderTranslatedBox" Grid.Row="1"
+                                         Background="Transparent" Foreground="{DynamicResource TextPrimary}" IsReadOnly="True"
+                                         BorderThickness="0" TextWrapping="Wrap"
+                                         VerticalScrollBarVisibility="Auto" FontSize="14"/>
+                            </Grid>
+                        </Border>
+
+                        <!-- Row 5: Draggable Horizontal Splitter (Translation <-> Terms/Dict) -->
+                        <GridSplitter x:Name="ReaderBottomSplitter" Grid.Row="5" Height="9" HorizontalAlignment="Stretch" VerticalAlignment="Center" Background="Transparent" Cursor="SizeNS" Visibility="Collapsed" ToolTip="上下拖动调整术语/词典区高度">
+                            <GridSplitter.Template>
+                                <ControlTemplate TargetType="GridSplitter">
+                                    <Grid Background="Transparent">
+                                        <Border Width="42" Height="3.2" CornerRadius="2" Background="{DynamicResource BgSplitter}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </ControlTemplate>
+                            </GridSplitter.Template>
+                        </GridSplitter>
+
+                        <!-- Row 6: Resizable Bottom Drawer (Matched Academic Terms + Click-Word Dictionary) -->
+                        <ScrollViewer x:Name="ReaderBottomPanel" Grid.Row="6" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                            <StackPanel>
+                                <Border x:Name="ReaderTermsCard" Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderStrong}" BorderThickness="1" CornerRadius="9" Padding="9,6" Margin="0,0,0,6" Visibility="Collapsed">
+                                    <StackPanel>
+                                        <TextBlock Text="🎓 命中学科专业术语（点击可复制标准译名）" Foreground="{DynamicResource AccentCyan}" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                        <WrapPanel x:Name="ReaderTermsWrap"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border x:Name="ReaderDictCard" Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderAccent}" BorderThickness="1" CornerRadius="10" Padding="11,9" Visibility="Collapsed">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="*"/>
+                                        </Grid.RowDefinitions>
+                                        <DockPanel Grid.Row="0" Margin="0,0,0,5">
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                                <Button Content="⭐ 收词" Click="BtnReaderSaveWord_Click" Padding="7,2" Margin="0,0,4,0" Background="#D97706" Foreground="White" BorderThickness="0" FontSize="11" Cursor="Hand"/>
+                                                <Button Content="✕" Click="BtnReaderCloseDict_Click" Style="{StaticResource SecondaryButton}" Padding="6,2" FontSize="11"/>
+                                            </StackPanel>
+                                            <WrapPanel VerticalAlignment="Center">
+                                                <TextBlock x:Name="ReaderDictWord" Foreground="{DynamicResource TextPrimary}" FontWeight="Bold" FontSize="15.5" Margin="0,0,8,0"/>
+                                                <Button x:Name="BtnReaderSpeakWord" Content="🔊" Click="BtnReaderSpeakWord_Click" Style="{StaticResource SecondaryButton}" Padding="6,1" FontSize="11"/>
+                                            </WrapPanel>
+                                        </DockPanel>
+                                        <TextBlock x:Name="ReaderDictBody" Grid.Row="1" Foreground="{DynamicResource TextSecondary}" FontSize="12.5" LineHeight="19" TextWrapping="Wrap"/>
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
             </Grid>
 
             <!-- PAGE 3: Vocab Book & Print -->
@@ -212,8 +701,8 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0" Margin="0,0,12,0">
-                        <TextBlock Text="生词本与打印背诵" FontSize="20" FontWeight="Bold"/>
-                        <TextBlock Text="自动整理截图/划词查过的生词，支持 A4 三种专业背诵排版直接打印" Foreground="{StaticResource TextSecondary}" FontSize="12.5" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                        <TextBlock Text="生词本与打印背诵" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextTitle}"/>
+                        <TextBlock Text="自动整理截图/划词查过的生词，支持 A4 三种专业背诵排版直接打印" Foreground="{DynamicResource TextSecondary}" FontSize="12.5" Margin="0,3,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button Content="✓ 切换已掌握" Click="BtnToggleMastered_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0"/>
@@ -226,18 +715,21 @@
                         <TextBox x:Name="VocabSearchBox" Width="240" Style="{StaticResource ModernTextBox}" TextChanged="VocabSearchBox_TextChanged"/>
                         <CheckBox x:Name="ChkUnmasteredOnly" Content="仅看未掌握" Style="{StaticResource ToggleSwitch}" Margin="16,0,0,0" Checked="VocabFilter_Changed" Unchecked="VocabFilter_Changed"/>
                     </StackPanel>
-                    <TextBlock x:Name="VocabCountText" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="VocabCountText" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                 </DockPanel>
 
-                <Border Grid.Row="2" Background="#162032" BorderBrush="#243247" BorderThickness="1" CornerRadius="10" ClipToBounds="True">
+                <Border Grid.Row="2" Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" ClipToBounds="True">
                     <DataGrid x:Name="VocabGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended"
-                              Background="Transparent" RowBackground="#162032" AlternatingRowBackground="#121B2B"
-                              Foreground="#F8FAFC" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#243247"
+                              CanUserResizeColumns="True" CanUserResizeRows="True"
+                              Background="{DynamicResource BgCard}" RowBackground="{DynamicResource BgCard}" AlternatingRowBackground="{DynamicResource BgInput}"
+                              Foreground="{DynamicResource TextPrimary}" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{DynamicResource BorderSubtle}"
                               HeadersVisibility="Column" BorderThickness="0" FontSize="13">
                         <DataGrid.ColumnHeaderStyle>
                             <Style TargetType="DataGridColumnHeader">
-                                <Setter Property="Background" Value="#0F172A"/>
-                                <Setter Property="Foreground" Value="#93C5FD"/>
+                                <Setter Property="Background" Value="{DynamicResource BgToolbar}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource TextTitle}"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+                                <Setter Property="BorderThickness" Value="0,0,1,1"/>
                                 <Setter Property="Padding" Value="10,8"/>
                                 <Setter Property="FontWeight" Value="SemiBold"/>
                             </Style>
@@ -256,7 +748,7 @@
 
                 <Border Grid.Row="3" Style="{StaticResource SettingsCard}" Margin="0,12,0,0" Padding="14,10">
                     <DockPanel>
-                        <TextBlock Text="🖨️ A4 背诵表一键排版打印（不选则打印当前列表）：" Foreground="#CBD5E1" VerticalAlignment="Center" FontSize="12.5"/>
+                        <TextBlock Text="🖨️ A4 背诵表一键排版打印（不选则打印当前列表）：" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" FontSize="12.5"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                             <Button Content="📄 中英对照版" Click="BtnPrintBilingual_Click" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0"/>
                             <Button Content="✏️ 遮挡中文自测版" Click="BtnPrintSelfTest_Click" Style="{StaticResource PrimaryButton}" Background="#7C3AED" Margin="0,0,8,0"/>
@@ -270,62 +762,81 @@
             <Grid x:Name="PageDict" Visibility="Collapsed">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto" MinHeight="120"/>
+                    <RowDefinition Height="10"/>
+                    <RowDefinition Height="*" MinHeight="120"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
                 <StackPanel Grid.Row="0" Margin="0,0,0,10">
-                    <TextBlock Text="词典管理（内置四六级 / 考研词库 + 自定义导入）" FontSize="20" FontWeight="Bold"/>
-                    <TextBlock Text="勾选即可直接启用内置词库，也可以导入其他任意本地大词典" Foreground="{StaticResource TextSecondary}" FontSize="12.5" Margin="0,3,0,0"/>
+                    <TextBlock Text="词典管理（内置四六级 / 考研词库 + 自定义导入）" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextTitle}"/>
+                    <TextBlock Text="勾选即可直接启用内置词库，也可以导入其他任意本地大词典" Foreground="{DynamicResource TextSecondary}" FontSize="12.5" Margin="0,3,0,0"/>
                 </StackPanel>
 
-                <!-- Built-in Official Word Lists Picker -->
-                <Border Grid.Row="1" Style="{StaticResource SettingsCard}" Margin="0,0,0,10" Padding="14,12">
+                <!-- Top Resizable Area: Built-in Word Lists + External Import -->
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                     <StackPanel>
-                        <DockPanel Margin="0,0,0,10">
-                            <TextBlock Text="📦 内置词库与常驻通用大词典" FontWeight="SemiBold" FontSize="13.5" Foreground="#64D2FF"/>
-                            <Border DockPanel.Dock="Right" Background="#2430D158" CornerRadius="6" Padding="8,2">
-                                <TextBlock Text="🌐 通用全量英汉词典：始终开启（不会被覆盖）" Foreground="#30D158" FontSize="11.5" FontWeight="SemiBold"/>
-                            </Border>
-                        </DockPanel>
-                        <UniformGrid Columns="3">
-                            <CheckBox x:Name="ChkBuiltinCet4" Content="四级 CET-4 (7,508词)" Style="{StaticResource ToggleSwitch}" Tag="cet4" Click="ChkBuiltinDict_Click" Margin="0,0,8,0"/>
-                            <CheckBox x:Name="ChkBuiltinCet6" Content="六级 CET-6 (5,651词)" Style="{StaticResource ToggleSwitch}" Tag="cet6" Click="ChkBuiltinDict_Click" Margin="0,0,8,0"/>
-                            <CheckBox x:Name="ChkBuiltinKaoyan" Content="考研英语 (9,602词)" Style="{StaticResource ToggleSwitch}" Tag="kaoyan" Click="ChkBuiltinDict_Click"/>
-                        </UniformGrid>
-                    </StackPanel>
-                </Border>
-
-                <Border Grid.Row="2" Style="{StaticResource SettingsCard}" Margin="0,0,0,10" Padding="14,10">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel>
-                            <TextBlock Text="导入其他外部词典：支持开源 JSON/JSONL、ECDICT 77万词 CSV、普通 CSV/TXT" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="词典名称：" Foreground="#CBD5E1" VerticalAlignment="Center"/>
-                                <TextBox x:Name="ImportDictNameBox" Width="180" Style="{StaticResource ModernTextBox}" Margin="6,0,14,0" Text="自定义词典"/>
-                                <TextBlock Text="标签：" Foreground="#CBD5E1" VerticalAlignment="Center"/>
-                                <TextBox x:Name="ImportDictTagBox" Width="100" Style="{StaticResource ModernTextBox}" Margin="6,0,0,0" Text="专业"/>
+                        <!-- Built-in Official Word Lists Picker -->
+                        <Border Style="{StaticResource SettingsCard}" Margin="0,0,0,10" Padding="14,12">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,10">
+                                    <TextBlock Text="📦 内置词库与常驻通用大词典" FontWeight="SemiBold" FontSize="13.5" Foreground="{DynamicResource TextTitle}"/>
+                                    <Border DockPanel.Dock="Right" Background="#2430D158" CornerRadius="6" Padding="8,2">
+                                        <TextBlock Text="🌐 通用全量英汉词典：始终开启（不会被覆盖）" Foreground="#16A34A" FontSize="11.5" FontWeight="SemiBold"/>
+                                    </Border>
+                                </DockPanel>
+                                <UniformGrid Columns="3">
+                                    <CheckBox x:Name="ChkBuiltinCet4" Content="四级 CET-4 (7,508词)" Style="{StaticResource ToggleSwitch}" Tag="cet4" Click="ChkBuiltinDict_Click" Margin="0,0,8,0"/>
+                                    <CheckBox x:Name="ChkBuiltinCet6" Content="六级 CET-6 (5,651词)" Style="{StaticResource ToggleSwitch}" Tag="cet6" Click="ChkBuiltinDict_Click" Margin="0,0,8,0"/>
+                                    <CheckBox x:Name="ChkBuiltinKaoyan" Content="考研英语 (9,602词)" Style="{StaticResource ToggleSwitch}" Tag="kaoyan" Click="ChkBuiltinDict_Click"/>
+                                </UniformGrid>
                             </StackPanel>
-                        </StackPanel>
-                        <Button Grid.Column="1" Content="📂 导入外部词典" Click="BtnImportDict_Click" Style="{StaticResource PrimaryButton}" VerticalAlignment="Center" Padding="16,9"/>
-                    </Grid>
-                </Border>
+                        </Border>
 
-                <Border Grid.Row="3" Background="#162032" BorderBrush="#243247" BorderThickness="1" CornerRadius="10" ClipToBounds="True">
+                        <Border Style="{StaticResource SettingsCard}" Margin="0" Padding="14,10">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="导入其他外部词典：支持开源 JSON/JSONL、ECDICT 77万词 CSV、普通 CSV/TXT" Foreground="{DynamicResource TextSecondary}" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="词典名称：" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                                        <TextBox x:Name="ImportDictNameBox" Width="180" Style="{StaticResource ModernTextBox}" Margin="6,0,14,0" Text="自定义词典"/>
+                                        <TextBlock Text="标签：" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                                        <TextBox x:Name="ImportDictTagBox" Width="100" Style="{StaticResource ModernTextBox}" Margin="6,0,0,0" Text="专业"/>
+                                    </StackPanel>
+                                </StackPanel>
+                                <Button Grid.Column="1" Content="📂 导入外部词典" Click="BtnImportDict_Click" Style="{StaticResource PrimaryButton}" VerticalAlignment="Center" Padding="16,9"/>
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- Draggable Horizontal Splitter (Config <-> Dictionary Table) -->
+                <GridSplitter Grid.Row="2" Height="10" HorizontalAlignment="Stretch" VerticalAlignment="Center" Background="Transparent" Cursor="SizeNS" ToolTip="上下拖动调整上方设置区与下方词典列表高度">
+                    <GridSplitter.Template>
+                        <ControlTemplate TargetType="GridSplitter">
+                            <Grid Background="Transparent">
+                                <Border Width="44" Height="3.5" CornerRadius="2" Background="{DynamicResource BgSplitter}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Grid>
+                        </ControlTemplate>
+                    </GridSplitter.Template>
+                </GridSplitter>
+
+                <Border Grid.Row="3" Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" ClipToBounds="True">
                     <DataGrid x:Name="DictGrid" AutoGenerateColumns="False" IsReadOnly="True"
-                              Background="Transparent" RowBackground="#162032" AlternatingRowBackground="#121B2B"
-                              Foreground="#F8FAFC" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#243247"
+                              CanUserResizeColumns="True" CanUserResizeRows="True"
+                              Background="{DynamicResource BgCard}" RowBackground="{DynamicResource BgCard}" AlternatingRowBackground="{DynamicResource BgInput}"
+                              Foreground="{DynamicResource TextPrimary}" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{DynamicResource BorderSubtle}"
                               HeadersVisibility="Column" BorderThickness="0" FontSize="13">
                         <DataGrid.ColumnHeaderStyle>
                             <Style TargetType="DataGridColumnHeader">
-                                <Setter Property="Background" Value="#0F172A"/>
-                                <Setter Property="Foreground" Value="#93C5FD"/>
+                                <Setter Property="Background" Value="{DynamicResource BgToolbar}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource TextTitle}"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+                                <Setter Property="BorderThickness" Value="0,0,1,1"/>
                                 <Setter Property="Padding" Value="10,8"/>
                                 <Setter Property="FontWeight" Value="SemiBold"/>
                             </Style>
@@ -339,7 +850,7 @@
                 </Border>
 
                 <DockPanel Grid.Row="4" Margin="0,10,0,0">
-                    <TextBlock x:Name="DictStatusText" Foreground="#34D399" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="DictStatusText" Foreground="#16A34A" VerticalAlignment="Center"/>
                     <Button Content="🗑 删除选中词典" Click="BtnRemoveDict_Click" Style="{StaticResource DangerButton}" HorizontalAlignment="Right"/>
                 </DockPanel>
             </Grid>
@@ -353,8 +864,8 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Margin="0,0,14,0">
-                            <TextBlock Text="快捷键设置" FontSize="20" FontWeight="Bold"/>
-                            <TextBlock Text="点击下方任意快捷键框后，直接按下新组合键（如 Alt+Z / Ctrl+Shift+A / F2）即自动保存并立即生效 · 按 Esc 取消，按 Backspace 清空" Foreground="{StaticResource TextSecondary}" FontSize="12.5" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                            <TextBlock Text="快捷键设置" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextTitle}"/>
+                            <TextBlock Text="点击下方任意快捷键框后，直接按下新组合键（如 Alt+Z / Ctrl+Shift+A / F2）即自动保存并立即生效 · 按 Esc 取消，按 Backspace 清空" Foreground="{DynamicResource TextSecondary}" FontSize="12.5" Margin="0,3,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button Content="↺ 恢复默认" Click="BtnResetHotkeys_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0"/>
@@ -368,15 +879,15 @@
                     </Border>
 
                     <!-- One-click Windows Win+Shift+S Takeover Card -->
-                    <Border Style="{StaticResource SettingsCard}" BorderBrush="#1D4ED8">
+                    <Border Style="{StaticResource SettingsCard}" BorderBrush="{DynamicResource BorderStrong}">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" Margin="0,0,14,0">
-                                <TextBlock Text="一键替换 Windows 自带 Win + Shift + S 截屏" FontSize="14" FontWeight="SemiBold" Foreground="#38BDF8"/>
-                                <TextBlock x:Name="WinShiftSStatusText" Text="检测系统状态中..." Foreground="#CBD5E1" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                <TextBlock Text="一键替换 Windows 自带 Win + Shift + S 截屏" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextTitle}"/>
+                                <TextBlock x:Name="WinShiftSStatusText" Text="检测系统状态中..." Foreground="{DynamicResource TextSecondary}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"/>
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                 <Button x:Name="BtnTakeoverWinShiftS" Content="🚀 一键接管 Win+Shift+S" Click="BtnTakeoverWinShiftS_Click" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0"/>
@@ -388,7 +899,7 @@
                     <!-- Global Hotkeys Card -->
                     <Border Style="{StaticResource SettingsCard}">
                         <StackPanel>
-                            <TextBlock Text="全局快捷键（点击输入框直接按键录制，松手自动生效）" FontSize="14.5" FontWeight="SemiBold" Foreground="#38BDF8" Margin="0,0,0,12"/>
+                            <TextBlock Text="全局快捷键（点击输入框直接按键录制，松手自动生效）" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextTitle}" Margin="0,0,0,12"/>
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="148"/>
@@ -441,7 +952,7 @@
                     <!-- Toolbar Single-Key Shortcuts Card (XiaoWang style) -->
                     <Border Style="{StaticResource SettingsCard}">
                         <StackPanel>
-                            <TextBlock Text="截图与标注工具栏快捷键（单键，按下即自动保存）" FontSize="14.5" FontWeight="SemiBold" Foreground="#38BDF8" Margin="0,0,0,12"/>
+                            <TextBlock Text="截图与标注工具栏快捷键（单键，按下即自动保存）" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextTitle}" Margin="0,0,0,12"/>
                             <UniformGrid Columns="3">
                                 <DockPanel Margin="0,4,16,4"><TextBlock Text="⬜ 矩形：" Width="88" VerticalAlignment="Center"/><TextBox x:Name="KeyRect" Style="{StaticResource ModernTextBox}" IsReadOnly="True" InputMethod.IsInputMethodEnabled="False" TextAlignment="Center" PreviewKeyDown="SingleKeyBox_PreviewKeyDown"/></DockPanel>
                                 <DockPanel Margin="0,4,16,4"><TextBlock Text="⭕ 椭圆：" Width="88" VerticalAlignment="Center"/><TextBox x:Name="KeyEllipse" Style="{StaticResource ModernTextBox}" IsReadOnly="True" InputMethod.IsInputMethodEnabled="False" TextAlignment="Center" PreviewKeyDown="SingleKeyBox_PreviewKeyDown"/></DockPanel>
@@ -476,18 +987,125 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Margin="0,0,12,0">
-                            <TextBlock Text="保存与通用设置" FontSize="20" FontWeight="Bold"/>
-                            <TextBlock Text="管理截图自动复制、图库保存路径、自动清理周期与翻译引擎" Foreground="{StaticResource TextSecondary}" FontSize="12.5" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                            <TextBlock Text="保存与通用设置" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextTitle}"/>
+                            <TextBlock Text="管理外观自由配色、截图自动复制、图库保存路径、自动清理周期与翻译引擎" Foreground="{DynamicResource TextSecondary}" FontSize="12.5" Margin="0,3,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
                         <Button Grid.Column="1" Content="💾 保存全部设置" Click="BtnSaveAllSettings_Click" Style="{StaticResource PrimaryButton}" VerticalAlignment="Center"/>
                     </Grid>
 
-                    <TextBlock x:Name="SettingsStatusText" Foreground="#30D158" FontSize="12.5" FontWeight="SemiBold" Margin="2,0,0,10" Visibility="Collapsed"/>
+                    <TextBlock x:Name="SettingsStatusText" Foreground="#16A34A" FontSize="12.5" FontWeight="SemiBold" Margin="2,0,0,10" Visibility="Collapsed"/>
+
+                    <!-- Appearance & Free Custom Color Theme Studio -->
+                    <Border Style="{StaticResource SettingsCard}">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,4">
+                                <Button DockPanel.Dock="Right" Content="↺ 恢复预设默认" ToolTip="清除自定义颜色，恢复当前预设的默认配色" Click="BtnResetCustomColors_Click" Style="{StaticResource SecondaryButton}" Padding="10,4" FontSize="11.5"/>
+                                <TextBlock Text="🎨 外观预设与自由配色工作室（即时生效）" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextTitle}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <TextBlock Text="先选一套喜欢的明暗基底预设，也可以在下方任意自定义「主要主题色」「各级标题色」「正文字体色」「背景底色」" Foreground="{DynamicResource TextSecondary}" FontSize="12" Margin="0,0,0,12" TextWrapping="Wrap"/>
+                            <WrapPanel x:Name="ThemeSwatchesWrap"/>
+
+                            <Border Height="1" Background="{DynamicResource BorderSubtle}" Margin="0,6,0,12"/>
+                            <TextBlock Text="✨ 自由调色板（点击任意色块或点「调色盘自选」任选 1600 万色）" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextTitle}" Margin="0,0,0,10"/>
+
+                            <!-- 4 Free Custom Color Pickers: Accent, Title, Body Font, Background -->
+                            <Grid x:Name="CustomColorGrid">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="105"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" MinHeight="38"/>
+                                    <RowDefinition Height="Auto" MinHeight="38"/>
+                                    <RowDefinition Height="Auto" MinHeight="38"/>
+                                    <RowDefinition Height="Auto" MinHeight="38"/>
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="主要主题色：" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}" FontSize="12.5"/>
+                                <WrapPanel x:Name="AccentQuickSwatches" Grid.Row="0" Grid.Column="1" VerticalAlignment="Center"/>
+                                <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Border x:Name="PreviewAccentColor" Width="20" Height="20" CornerRadius="5" BorderBrush="{DynamicResource BorderStrong}" BorderThickness="1" Margin="6,0"/>
+                                    <Button Content="🎨 调色盘自选" Tag="accent" Click="BtnPickCustomColor_Click" Style="{StaticResource SecondaryButton}" Padding="9,4" FontSize="11.5"/>
+                                </StackPanel>
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="标题字体色：" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}" FontSize="12.5"/>
+                                <WrapPanel x:Name="TitleQuickSwatches" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center"/>
+                                <StackPanel Grid.Row="1" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Border x:Name="PreviewTitleColor" Width="20" Height="20" CornerRadius="5" BorderBrush="{DynamicResource BorderStrong}" BorderThickness="1" Margin="6,0"/>
+                                    <Button Content="🎨 调色盘自选" Tag="title" Click="BtnPickCustomColor_Click" Style="{StaticResource SecondaryButton}" Padding="9,4" FontSize="11.5"/>
+                                </StackPanel>
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="正文字体色：" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}" FontSize="12.5"/>
+                                <WrapPanel x:Name="TextQuickSwatches" Grid.Row="2" Grid.Column="1" VerticalAlignment="Center"/>
+                                <StackPanel Grid.Row="2" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Border x:Name="PreviewTextColor" Width="20" Height="20" CornerRadius="5" BorderBrush="{DynamicResource BorderStrong}" BorderThickness="1" Margin="6,0"/>
+                                    <Button Content="🎨 调色盘自选" Tag="text" Click="BtnPickCustomColor_Click" Style="{StaticResource SecondaryButton}" Padding="9,4" FontSize="11.5"/>
+                                </StackPanel>
+
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="背景主底色：" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}" FontSize="12.5"/>
+                                <WrapPanel x:Name="BgQuickSwatches" Grid.Row="3" Grid.Column="1" VerticalAlignment="Center"/>
+                                <StackPanel Grid.Row="3" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Border x:Name="PreviewBgColor" Width="20" Height="20" CornerRadius="5" BorderBrush="{DynamicResource BorderStrong}" BorderThickness="1" Margin="6,0"/>
+                                    <Button Content="🎨 调色盘自选" Tag="bg" Click="BtnPickCustomColor_Click" Style="{StaticResource SecondaryButton}" Padding="9,4" FontSize="11.5"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <Border Height="1" Background="{DynamicResource BorderSubtle}" Margin="0,12,0,12"/>
+                            <TextBlock Text="✨ 截图翻译弹窗（Win+Shift+S）专属颜色与透明度（支持 0% ~ 100%）" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextTitle}" Margin="0,0,0,10"/>
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="105"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" MinHeight="38"/>
+                                    <RowDefinition Height="Auto" MinHeight="38"/>
+                                    <RowDefinition Height="Auto" MinHeight="36"/>
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="弹窗背景色：" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}" FontSize="12.5"/>
+                                <WrapPanel x:Name="PopupBgQuickSwatches" Grid.Row="0" Grid.Column="1" VerticalAlignment="Center"/>
+                                <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Border x:Name="PreviewPopupBgColor" Width="20" Height="20" CornerRadius="5" BorderBrush="{DynamicResource BorderStrong}" BorderThickness="1" Margin="6,0"/>
+                                    <Button Content="🎨 调色盘自选" Tag="popup_bg" Click="BtnPickCustomColor_Click" Style="{StaticResource SecondaryButton}" Padding="9,4" FontSize="11.5"/>
+                                </StackPanel>
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="弹窗文字色：" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}" FontSize="12.5"/>
+                                <WrapPanel x:Name="PopupTextQuickSwatches" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center"/>
+                                <StackPanel Grid.Row="1" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Border x:Name="PreviewPopupTextColor" Width="20" Height="20" CornerRadius="5" BorderBrush="{DynamicResource BorderStrong}" BorderThickness="1" Margin="6,0"/>
+                                    <Button Content="🎨 调色盘自选" Tag="popup_text" Click="BtnPickCustomColor_Click" Style="{StaticResource SecondaryButton}" Padding="9,4" FontSize="11.5"/>
+                                </StackPanel>
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="默认透明度：" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}" FontSize="12.5"/>
+                                <Grid Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" VerticalAlignment="Center">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="18"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <DockPanel Grid.Column="0" VerticalAlignment="Center">
+                                        <TextBlock DockPanel.Dock="Left" Text="🪟 背景：" Foreground="{DynamicResource TextSecondary}" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                        <TextBlock x:Name="SettingsPopupBgOpText" DockPanel.Dock="Right" Text="96%" Foreground="{DynamicResource TextMuted}" FontSize="12" Width="38" TextAlignment="Right" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                        <Slider x:Name="SettingsPopupBgOpSlider" Minimum="0.0" Maximum="1.0" Value="0.96" SmallChange="0.05" LargeChange="0.1" VerticalAlignment="Center" Cursor="Hand" ValueChanged="SettingsPopupBgOpSlider_ValueChanged"/>
+                                    </DockPanel>
+                                    <DockPanel Grid.Column="2" VerticalAlignment="Center">
+                                        <TextBlock DockPanel.Dock="Left" Text="🔤 文字：" Foreground="{DynamicResource TextSecondary}" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                        <TextBlock x:Name="SettingsPopupTextOpText" DockPanel.Dock="Right" Text="100%" Foreground="{DynamicResource TextMuted}" FontSize="12" Width="38" TextAlignment="Right" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                        <Slider x:Name="SettingsPopupTextOpSlider" Minimum="0.0" Maximum="1.0" Value="1.0" SmallChange="0.05" LargeChange="0.1" VerticalAlignment="Center" Cursor="Hand" ValueChanged="SettingsPopupTextOpSlider_ValueChanged"/>
+                                    </DockPanel>
+                                </Grid>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
 
                     <!-- Clipboard & Capture Behavior Card -->
                     <Border Style="{StaticResource SettingsCard}">
                         <StackPanel>
-                            <TextBlock Text="截图与剪贴板行为" FontSize="14.5" FontWeight="SemiBold" Foreground="#38BDF8" Margin="0,0,0,12"/>
+                            <TextBlock Text="截图与剪贴板行为" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextTitle}" Margin="0,0,0,12"/>
                             <CheckBox x:Name="ChkAutoCopyClipboard" Content="截图完成后自动复制到剪贴板（可直接 Ctrl+V 粘贴到微信/QQ/文档）" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,10"/>
                             <CheckBox x:Name="ChkKeepPopupOpen" Content="点击窗口外部时默认保持翻译悬浮框不自动消失（也可在单个译文窗口右上角单独保留）" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,10"/>
                             <CheckBox x:Name="ChkAutoTranslate" Content="极速截图翻译左键松手后直接翻译（右键拖拽框选可进入原地标注与微调）" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,10"/>
@@ -500,7 +1118,7 @@
                     <!-- Screen Recording & Microphone Card -->
                     <Border Style="{StaticResource SettingsCard}">
                         <StackPanel>
-                            <TextBlock Text="🎬 录屏与麦克风设置" FontSize="14.5" FontWeight="SemiBold" Foreground="#38BDF8" Margin="0,0,0,12"/>
+                            <TextBlock Text="🎬 录屏与麦克风设置" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextTitle}" Margin="0,0,0,12"/>
                             <CheckBox x:Name="ChkRecordCountdown" Content="开始录屏前启用 3 秒屏幕中央倒计时（3 → 2 → 1）" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,10"/>
                             <CheckBox x:Name="ChkRecordMic" Content="录屏时默认开启麦克风录音" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,12"/>
                             <DockPanel Margin="0,0,0,10">
@@ -520,7 +1138,7 @@
                     <!-- Gallery & Storage Card -->
                     <Border Style="{StaticResource SettingsCard}">
                         <StackPanel>
-                            <TextBlock Text="图库与保存策略" FontSize="14.5" FontWeight="SemiBold" Foreground="#38BDF8" Margin="0,0,0,12"/>
+                            <TextBlock Text="图库与保存策略" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextTitle}" Margin="0,0,0,12"/>
                             <CheckBox x:Name="ChkAutoSaveGallery" Content="截图后自动保存到本地图库" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,10"/>
                             <CheckBox x:Name="ChkCopyAutoSave" Content="标注/复制图片时同步保存到图库" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,12"/>
 
@@ -554,7 +1172,7 @@
                     <!-- Translation Engine Card -->
                     <Border Style="{StaticResource SettingsCard}">
                         <StackPanel>
-                            <TextBlock Text="翻译引擎" FontSize="14.5" FontWeight="SemiBold" Foreground="#38BDF8" Margin="0,0,0,10"/>
+                            <TextBlock Text="翻译引擎" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextTitle}" Margin="0,0,0,10"/>
                             <ComboBox x:Name="EngineCombo" Width="320" HorizontalAlignment="Left" Margin="0,0,0,12">
                                 <ComboBoxItem Content="Youdao（免配置极速免费，推荐）" Tag="Youdao"/>
                                 <ComboBoxItem Content="OpenAI 兼容大模型（DeepSeek / Gemini / OpenAI）" Tag="OpenAI"/>
@@ -570,13 +1188,13 @@
                                     <RowDefinition Height="Auto" MinHeight="44"/>
                                     <RowDefinition Height="Auto" MinHeight="44"/>
                                 </Grid.RowDefinitions>
-                                <TextBlock Grid.Row="0" Grid.Column="0" Text="API Base URL：" VerticalAlignment="Center" Foreground="#94A3B8"/>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="API Base URL：" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}"/>
                                 <TextBox x:Name="TxtApiBase" Grid.Row="0" Grid.Column="1" Style="{StaticResource ModernTextBox}" Margin="0,4"/>
 
-                                <TextBlock Grid.Row="1" Grid.Column="0" Text="API Key：" VerticalAlignment="Center" Foreground="#94A3B8"/>
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="API Key：" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}"/>
                                 <TextBox x:Name="TxtApiKey" Grid.Row="1" Grid.Column="1" Style="{StaticResource ModernTextBox}" Margin="0,4"/>
 
-                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Model 名称：" VerticalAlignment="Center" Foreground="#94A3B8"/>
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Model 名称：" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}"/>
                                 <TextBox x:Name="TxtApiModel" Grid.Row="2" Grid.Column="1" Style="{StaticResource ModernTextBox}" Margin="0,4"/>
                             </Grid>
                         </StackPanel>
@@ -585,5 +1203,60 @@
             </ScrollViewer>
             </Grid>
         </Grid>
+
+        <!-- Draggable Sidebar Width Splitter (lets user resize the sidebar freely!) -->
+        <GridSplitter x:Name="SidebarSplitter"
+                      Grid.Column="0"
+                      HorizontalAlignment="Right"
+                      VerticalAlignment="Stretch"
+                      Width="5"
+                      Background="Transparent"
+                      Cursor="SizeWE"
+                      Panel.ZIndex="15"
+                      ToolTip="左右拖动自由调整左侧导航栏宽度"/>
+
+        <!-- Sleek Edge Arrow Handle on the right side of the Sidebar (collapse left / expand right) -->
+        <Button x:Name="BtnToggleSidebar"
+                Grid.Column="1"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Center"
+                Width="16" Height="56"
+                Margin="-1,0,0,0"
+                Panel.ZIndex="20"
+                Cursor="Hand"
+                ToolTip="收起左侧导航栏（让阅读与翻译区更大）"
+                Click="BtnToggleSidebar_Click">
+            <Button.Template>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="HandleBg"
+                            Background="{DynamicResource BgSidebar}"
+                            BorderBrush="{DynamicResource BorderStrong}"
+                            BorderThickness="0,1,1,1"
+                            CornerRadius="0,8,8,0">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="HandleBg" Property="Background" Value="{DynamicResource BgCardHover}"/>
+                            <Setter TargetName="HandleBg" Property="BorderBrush" Value="{DynamicResource AccentBlue}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="HandleBg" Property="Opacity" Value="0.8"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Button.Template>
+            <Path x:Name="SidebarToggleArrow"
+                  Data="M 5,1 L 1,5.5 L 5,10"
+                  Stroke="{DynamicResource TextSecondary}"
+                  StrokeThickness="1.8"
+                  StrokeStartLineCap="Round"
+                  StrokeEndLineCap="Round"
+                  StrokeLineJoin="Round"
+                  Width="7" Height="11"
+                  Stretch="None"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Center"/>
+        </Button>
     </Grid>
 </Window>

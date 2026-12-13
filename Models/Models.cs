@@ -32,6 +32,12 @@ public class AppSettings
     // Capture & Popup behavior
     public bool AutoTranslateOnRelease { get; set; } = true;
     public bool KeepPopupOpenOnBlur { get; set; } = false; // Default false: auto-hide on blur; true: stays open until manually closed
+    public double PopupWidth { get; set; } = 540;
+    public double PopupHeight { get; set; } = 0; // 0 = auto height until user resizes
+    public double PopupOpacity { get; set; } = 0.96; // Background opacity: 0.0 ~ 1.0 (0% ~ 100%)
+    public double PopupTextOpacity { get; set; } = 1.0; // Text opacity: 0.0 ~ 1.0 (0% ~ 100%)
+    public string PopupBgColor { get; set; } = "";   // Empty = follow global theme; otherwise #RRGGBB
+    public string PopupTextColor { get; set; } = ""; // Empty = follow global theme; otherwise #RRGGBB
     public bool AutoCopyImageToClipboard { get; set; } = true;
     public bool AutoSaveLookedUpWords { get; set; } = false;
     public bool LaunchAtStartup { get; set; } = true;
@@ -62,7 +68,26 @@ public class AppSettings
     public string OpenAiApiKey { get; set; } = "";
     public string OpenAiModel { get; set; } = "deepseek-chat";
 
+    // UI Theme, Free Custom Colors & Recent Literature History
+    public string ThemeId { get; set; } = "dark"; // dark | light | eyecare | warmpaper | ocean | sakura
+    public string CustomAccentColor { get; set; } = ""; // Empty = use preset default; otherwise #RRGGBB
+    public string CustomTitleColor { get; set; } = "";  // Empty = use preset default; otherwise #RRGGBB
+    public string CustomTextColor { get; set; } = "";   // Empty = use preset default; otherwise #RRGGBB
+    public string CustomBgColor { get; set; } = "";     // Empty = use preset default; otherwise #RRGGBB
+    public double GalleryCardWidth { get; set; } = 272; // User-resizable gallery card width (210..420)
+    public List<RecentDocItem> RecentDocuments { get; set; } = new();
+
     public ToolbarShortcuts ToolbarKeys { get; set; } = new();
+}
+
+public class RecentDocItem
+{
+    public string FilePath { get; set; } = "";
+    public string FileName { get; set; } = "";
+    public long FileSizeBytes { get; set; }
+    public int LastPageIndex { get; set; }
+    public int PageCount { get; set; }
+    public DateTime LastOpenedAt { get; set; } = DateTime.Now;
 }
 
 public class GalleryItem

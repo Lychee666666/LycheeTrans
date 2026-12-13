@@ -632,6 +632,202 @@ public class TranslateService
         }
     }
 
+    public async Task<TranslationResult> TranslateAcademicAsync(
+        string text,
+        string sourceLang,
+        string targetLang,
+        string domain,
+        AcademicGlossaryService glossary)
+    {
+        var clean = NormalizeAcademicText(text);
+        if (string.IsNullOrWhiteSpace(clean))
+        {
+            return new TranslationResult
+            {
+                OriginalText = "",
+                TranslatedText = "（请先在左侧文献中框选或划选需要翻译的段落）",
+                EngineName = "学术引擎"
+            };
+        }
+
+        var sw = Stopwatch.StartNew();
+        var matchedTerms = glossary.MatchTerms(clean, domain);
+        string src = string.IsNullOrWhiteSpace(sourceLang) ? "auto" : sourceLang;
+        string tgt = string.IsNullOrWhiteSpace(targetLang) ? "zh" : targetLang;
+        string detectedSrc = src == "auto" ? DetectLanguage(clean) : src;
+        string effectiveTgt = (src == "auto" && detectedSrc == "zh" && tgt == "zh") ? "en" : tgt;
+
+        // 1. If OpenAI-compatible LLM (DeepSeek / Gemini / OpenAI) is configured -> use Zhiyun-grade academic prompt + glossary injection!
+        if (_settings.Current.PreferredEngine == "OpenAI" && !string.IsNullOrWhiteSpace(_settings.Current.OpenAiApiKey))
+        {
+            var aiRes = await TranslateAcademicWithOpenAiAsync(clean, sw, effectiveTgt, domain, matchedTerms);
+            if (string.IsNullOrEmpty(aiRes.ErrorMessage))
+            {
+                aiRes.MatchedDictWords = _dict.ExtractMatchedWords(clean);
+                return aiRes;
+            }
+        }
+
+        // 2. Free zero-config Academic Sentence-Chunking Engine (prevents truncation on long PDF paragraphs!)
+        var chunks = SplitAcademicChunks(clean, maxChunkLen: 360);
+        if (chunks.Count <= 1)
+        {
+            var single = await TranslateWithYoudaoAsync(clean, 0, sw, detectedSrc, effectiveTgt);
+            single.EngineName = $"学术分段 · {single.EngineName}";
+            single.MatchedDictWords = _dict.ExtractMatchedWords(clean);
+            return single;
+        }
+
+        var translatedChunks = new string[chunks.Count];
+        var tasks = new List<Task>();
+        using var sem = new System.Threading.SemaphoreSlim(4);
+        for (int i = 0; i < chunks.Count; i++)
+        {
+            int idx = i;
+            tasks.Add(Task.Run(async () =>
+            {
+                await sem.WaitAsync();
+                try
+                {
+                    var partSw = Stopwatch.StartNew();
+                    var partRes = await TranslateWithYoudaoAsync(chunks[idx], 0, partSw, detectedSrc, effectiveTgt);
+                    translatedChunks[idx] = string.IsNullOrWhiteSpace(partRes.ErrorMessage) ? partRes.TranslatedText : chunks[idx];
+                }
+                finally { sem.Release(); }
+            }));
+        }
+        await Task.WhenAll(tasks);
+        sw.Stop();
+
+        return new TranslationResult
+        {
+            OriginalText = clean,
+            TranslatedText = string.Join("", translatedChunks.Select((c, i) => i > 0 && chunks[i].StartsWith("\n") ? "\n\n" + c.Trim() : c.Trim())),
+            EngineName = $"学术长文并发 ({chunks.Count} 段 · {LangDisplayName(detectedSrc)}→{LangDisplayName(effectiveTgt)})",
+            TranslateMs = sw.ElapsedMilliseconds,
+            MatchedDictWords = _dict.ExtractMatchedWords(clean)
+        };
+    }
+
+    public static string NormalizeAcademicText(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "";
+        // Fix common PDF Unicode ligatures that break translation & dictionary lookups
+        return raw
+            .Replace("\uFB00", "ff")
+            .Replace("\uFB01", "fi")
+            .Replace("\uFB02", "fl")
+            .Replace("\uFB03", "ffi")
+            .Replace("\uFB04", "ffl")
+            .Replace("\u00A0", " ")
+            .Trim();
+    }
+
+    private static List<string> SplitAcademicChunks(string text, int maxChunkLen)
+    {
+        var result = new List<string>();
+        var paras = Regex.Split(text, @"\n{2,}");
+        for (int pIdx = 0; pIdx < paras.Length; pIdx++)
+        {
+            var para = paras[pIdx].Trim();
+            if (string.IsNullOrEmpty(para)) continue;
+            if (para.Length <= maxChunkLen)
+            {
+                result.Add(pIdx > 0 ? "\n" + para : para);
+                continue;
+            }
+
+            // Split at sentence boundaries while protecting academic abbreviations (Fig., Eq., et al., e.g., i.e., vs.)
+            var sentences = Regex.Split(para, @"(?<!\b(?:Fig|Eq|Tab|Sec|Dr|Prof|al|vs|e\.g|i\.e|No|Vol))\.(?:\s+|$)");
+            var cur = new StringBuilder();
+            bool firstInPara = true;
+            foreach (var rawS in sentences)
+            {
+                var s = rawS.Trim();
+                if (string.IsNullOrEmpty(s)) continue;
+                if (!s.EndsWith(".") && !s.EndsWith("?") && !s.EndsWith("!") && !s.EndsWith("。"))
+                    s += ".";
+
+                if (cur.Length > 0 && cur.Length + s.Length + 1 > maxChunkLen)
+                {
+                    result.Add((pIdx > 0 && firstInPara ? "\n" : "") + cur.ToString().Trim());
+                    firstInPara = false;
+                    cur.Clear();
+                }
+                if (cur.Length > 0) cur.Append(' ');
+                cur.Append(s);
+            }
+            if (cur.Length > 0)
+                result.Add((pIdx > 0 && firstInPara ? "\n" : "") + cur.ToString().Trim());
+        }
+        return result;
+    }
+
+    private static string DomainDisplayName(string domain) => domain switch
+    {
+        "cs" => "计算机科学与人工智能",
+        "bio" => "生物医学与生命科学",
+        "phys" => "物理、数学与工程",
+        "econ" => "经济学与金融学",
+        "chem" => "化学与材料科学",
+        _ => "通用学术论文"
+    };
+
+    private async Task<TranslationResult> TranslateAcademicWithOpenAiAsync(
+        string text, Stopwatch sw, string targetLang, string domain, List<AcademicTerm> matchedTerms)
+    {
+        try
+        {
+            var baseUrl = _settings.Current.OpenAiBaseUrl.TrimEnd('/');
+            var req = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/chat/completions");
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _settings.Current.OpenAiApiKey.Trim());
+
+            var tgtName = LangDisplayName(targetLang);
+            var domainName = DomainDisplayName(domain);
+            var glossaryPrompt = matchedTerms.Count > 0
+                ? "\n必须优先遵循以下专业术语译法：\n" + string.Join("\n", matchedTerms.Select(t => $"- {t.Term} -> {t.Translation}"))
+                : "";
+
+            var sysPrompt =
+                $"你是顶级{domainName}领域的资深学术论文翻译专家。请将输入的学术文献段落精准、流畅地翻译为{tgtName}。" +
+                "要求：1) 严格使用该学科标准中文术语；2) 保持学术严谨表达，逻辑连贯自然；3) 保留公式符号、变量名及参考文献编号（如 [1]、Fig. 1）；4) 仅输出译文，不要附加解释。" +
+                glossaryPrompt;
+
+            var payload = new
+            {
+                model = _settings.Current.OpenAiModel,
+                temperature = 0.15,
+                messages = new[]
+                {
+                    new { role = "system", content = sysPrompt },
+                    new { role = "user", content = text }
+                }
+            };
+            req.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+            var resp = await _http.SendAsync(req);
+            var body = await resp.Content.ReadAsStringAsync();
+            sw.Stop();
+
+            if (!resp.IsSuccessStatusCode)
+                return new TranslationResult { OriginalText = text, ErrorMessage = $"HTTP {(int)resp.StatusCode}", TranslateMs = sw.ElapsedMilliseconds };
+
+            using var doc = JsonDocument.Parse(body);
+            var content = doc.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString()?.Trim() ?? "";
+            return new TranslationResult
+            {
+                OriginalText = text,
+                TranslatedText = content,
+                EngineName = $"🎓 AI 学术 ({domainName} · {_settings.Current.OpenAiModel})",
+                TranslateMs = sw.ElapsedMilliseconds
+            };
+        }
+        catch (Exception ex)
+        {
+            sw.Stop();
+            return new TranslationResult { OriginalText = text, ErrorMessage = ex.Message, TranslateMs = sw.ElapsedMilliseconds };
+        }
+    }
+
     private async Task<TranslationResult> TranslateWithOpenAiAsync(string text, long ocrMs, Stopwatch sw, string targetLang)
     {
         try
