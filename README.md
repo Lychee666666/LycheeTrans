@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-v1.0.6-0A84FF?style=flat-square" alt="Version"/>
+  <img src="https://img.shields.io/badge/Version-v1.0.7-0A84FF?style=flat-square" alt="Version"/>
   <img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20(x64)-0A84FF?style=flat-square&logo=windows" alt="Platform"/>
   <img src="https://img.shields.io/badge/PDF%20Engine-Chromium%20PDFium%20ClearType-10B981?style=flat-square" alt="Chromium PDFium"/>
   <img src="https://img.shields.io/badge/OCR-WinRT%20Local%20Offline%20(~80ms)-30D158?style=flat-square" alt="Local OCR"/>
@@ -164,6 +164,13 @@ ISCC.exe Installer/LycheeTrans.iss
 ---
 
 ## 📋 更新日志（Changelog）
+
+### v1.0.7（跨电脑网络容错与安装即用修复）
+- **🌐 翻译与查词网络层升级「三级自动容错」**：
+  - 彻底修复在部分电脑上因代理/梯子（Clash/v2rayN）、校园网代理、杀毒软件 HTTPS 流量扫描或系统时间偏差导致的 `The SSL connection could not be established` 翻译失败问题；
+  - 自动按「直连 HTTPS（绕过异常系统代理）→ 系统代理 HTTPS（兼容代理内网）→ `http://dict.youdao.com` 兜底」无缝切换，并清晰展示底层真实网络异常信息。
+- **📦 安装程序免重启即用优化**：
+  - 安装完成启动项新增 `runasoriginaluser`，避免以管理员/所有用户身份安装后因 UIPI 权限隔离导致需要重启电脑才能正常使用。
 
 ### v1.0.6（全界面尺寸与比例永久记忆 + 全元素 0%–100% 透明同步 + 自由字号调节）
 - **💾 全界面所有窗口与分割框永久记忆**：

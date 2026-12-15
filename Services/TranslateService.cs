@@ -15,7 +15,8 @@ namespace SnapTrans.Services;
 
 public class TranslateService
 {
-    private readonly HttpClient _http;
+    private readonly HttpClient _http;       // Respects Windows system proxy (for OpenAI / proxy-only intranets)
+    private readonly HttpClient _httpDirect; // Bypasses broken/interfering Clash/v2ray/system proxy for domestic APIs
     private readonly SettingsService _settings;
     private readonly DictionaryService _dict;
     private readonly ConcurrentDictionary<string, TranslationResult> _cache = new(StringComparer.OrdinalIgnoreCase);
@@ -27,26 +28,96 @@ public class TranslateService
         _dict = dict;
         _dict.DictionariesChanged += ClearCaches;
 
-        var handler = new SocketsHttpHandler
+        var proxyHandler = new SocketsHttpHandler
         {
             PooledConnectionLifetime = TimeSpan.FromMinutes(10),
             PooledConnectionIdleTimeout = TimeSpan.FromMinutes(5),
             MaxConnectionsPerServer = 8
         };
-        _http = new HttpClient(handler)
+        _http = new HttpClient(proxyHandler)
         {
             Timeout = TimeSpan.FromSeconds(8)
         };
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36");
 
+        var directHandler = new SocketsHttpHandler
+        {
+            UseProxy = false,
+            PooledConnectionLifetime = TimeSpan.FromMinutes(10),
+            PooledConnectionIdleTimeout = TimeSpan.FromMinutes(5),
+            MaxConnectionsPerServer = 8
+        };
+        _httpDirect = new HttpClient(directHandler)
+        {
+            Timeout = TimeSpan.FromSeconds(8)
+        };
+        _httpDirect.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36");
+
         _ = Task.Run(async () =>
         {
             try
             {
-                await _http.GetAsync("https://dict.youdao.com/jsonapi_s?doctype=json&jsonversion=4&q=ok");
+                await GetStringResilientAsync("https://dict.youdao.com/jsonapi_s?doctype=json&jsonversion=4&q=ok");
             }
             catch { }
         });
+    }
+
+    /// <summary>
+    /// Resilient GET for domestic public endpoints (Youdao/Baidu):
+    /// 1) Direct HTTPS (bypasses Clash/v2ray/broken Windows proxy — #1 cause of SSL errors on other PCs)
+    /// 2) System-proxy HTTPS (supports proxy-required campus/corporate networks)
+    /// 3) HTTP fallback (bypasses skewed system clock / antivirus HTTPS MITM / outdated root certs)
+    /// </summary>
+    private async Task<string> GetStringResilientAsync(string httpsUrl)
+    {
+        Exception? lastErr = null;
+        try { return await _httpDirect.GetStringAsync(httpsUrl); }
+        catch (Exception ex) { lastErr = ex; }
+
+        try { return await _http.GetStringAsync(httpsUrl); }
+        catch (Exception ex) { lastErr = ex; }
+
+        if (httpsUrl.StartsWith("https://dict.youdao.com/", StringComparison.OrdinalIgnoreCase))
+        {
+            var httpUrl = "http://" + httpsUrl["https://".Length..];
+            try { return await _httpDirect.GetStringAsync(httpUrl); }
+            catch (Exception ex) { lastErr = ex; }
+
+            try { return await _http.GetStringAsync(httpUrl); }
+            catch (Exception ex) { lastErr = ex; }
+        }
+
+        throw lastErr ?? new HttpRequestException("网络请求失败");
+    }
+
+    private async Task<HttpResponseMessage> PostFormResilientAsync(string httpsUrl, KeyValuePair<string, string>[] fields)
+    {
+        Exception? lastErr = null;
+        try
+        {
+            using var c1 = new FormUrlEncodedContent(fields);
+            return await _httpDirect.PostAsync(httpsUrl, c1);
+        }
+        catch (Exception ex) { lastErr = ex; }
+
+        try
+        {
+            using var c2 = new FormUrlEncodedContent(fields);
+            return await _http.PostAsync(httpsUrl, c2);
+        }
+        catch (Exception ex) { lastErr = ex; }
+
+        throw lastErr ?? new HttpRequestException("网络请求失败");
+    }
+
+    private static string DescribeNetworkError(Exception ex)
+    {
+        var inner = ex.InnerException;
+        while (inner?.InnerException != null) inner = inner.InnerException;
+        if (inner != null && !string.IsNullOrWhiteSpace(inner.Message) && !string.Equals(inner.Message, ex.Message, StringComparison.Ordinal))
+            return $"{ex.Message}（{inner.Message}）";
+        return ex.Message;
     }
 
     public void ClearCaches()
@@ -246,7 +317,7 @@ public class TranslateService
         try
         {
             var url = $"https://dict.youdao.com/jsonapi_s?doctype=json&jsonversion=4&q={Uri.EscapeDataString(query)}";
-            var json = await _http.GetStringAsync(url);
+            var json = await GetStringResilientAsync(url);
             MergeYoudaoRichJson(detail, json);
         }
         catch { }
@@ -257,7 +328,7 @@ public class TranslateService
         try
         {
             var url = $"https://dict.youdao.com/suggest?num=3&ver=3.0&doctype=json&cache=false&le=en&q={Uri.EscapeDataString(query)}";
-            var json = await _http.GetStringAsync(url);
+            var json = await GetStringResilientAsync(url);
             using var doc = JsonDocument.Parse(json);
             if (doc.RootElement.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object &&
                 data.TryGetProperty("entries", out var entries) && entries.ValueKind == JsonValueKind.Array)
@@ -283,8 +354,7 @@ public class TranslateService
     {
         try
         {
-            using var content = new FormUrlEncodedContent(new[] { new KeyValuePair<string, string>("kw", query) });
-            var resp = await _http.PostAsync("https://fanyi.baidu.com/sug", content);
+            var resp = await PostFormResilientAsync("https://fanyi.baidu.com/sug", new[] { new KeyValuePair<string, string>("kw", query) });
             if (!resp.IsSuccessStatusCode) return;
             var json = await resp.Content.ReadAsStringAsync();
             using var doc = JsonDocument.Parse(json);
@@ -539,7 +609,7 @@ public class TranslateService
     {
         var normalized = text.Replace("\r\n", "\n").Trim();
         var url = $"https://dict.youdao.com/jsonapi_s?doctype=json&jsonversion=4&le={Uri.EscapeDataString(le)}&q={Uri.EscapeDataString(normalized)}";
-        var json = await _http.GetStringAsync(url);
+        var json = await GetStringResilientAsync(url);
 
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
@@ -620,14 +690,15 @@ public class TranslateService
         catch (Exception ex)
         {
             sw.Stop();
+            var detailErr = DescribeNetworkError(ex);
             return new TranslationResult
             {
                 OriginalText = text,
-                TranslatedText = $"翻译请求失败：{ex.Message}",
+                TranslatedText = $"翻译请求失败：{detailErr}",
                 EngineName = "有道多语",
                 OcrMs = ocrMs,
                 TranslateMs = sw.ElapsedMilliseconds,
-                ErrorMessage = ex.Message
+                ErrorMessage = detailErr
             };
         }
     }

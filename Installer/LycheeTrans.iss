@@ -3,7 +3,7 @@
 ; PDF Annotator, PDF Page Editor (Rotate/Delete/Extract/Split/Insert/Replace/Crop), WinRT Offline OCR,
 ; Scrolling Screenshot, Screen Recorder, Pin & Annotate, CET-4/CET-6/KaoYan Offline Dictionary, Free Open Source
 #define MyAppName "LycheeTrans"
-#define MyAppVersion "1.0.6"
+#define MyAppVersion "1.0.7"
 #define MyAppPublisher "LycheeTrans Open Source"
 #define MyAppURL "https://github.com/Lychee666666/LycheeTrans"
 #define MyAppExeName "LycheeTrans.exe"
@@ -72,4 +72,4 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "LycheeTrans"; ValueData: """{app}\{#MyAppExeName}"" --minimized"; Flags: uninsdeletevalue; Tasks: autostart
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent runasoriginaluser
