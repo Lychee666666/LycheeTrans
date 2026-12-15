@@ -34,10 +34,29 @@ public class AppSettings
     public bool KeepPopupOpenOnBlur { get; set; } = false; // Default false: auto-hide on blur; true: stays open until manually closed
     public double PopupWidth { get; set; } = 540;
     public double PopupHeight { get; set; } = 0; // 0 = auto height until user resizes
+    public double PopupOrigRowStar { get; set; } = 1.0;
+    public double PopupTransRowStar { get; set; } = 1.2;
+    public double PopupDictRowStar { get; set; } = 1.1;
     public double PopupOpacity { get; set; } = 0.96; // Background opacity: 0.0 ~ 1.0 (0% ~ 100%)
     public double PopupTextOpacity { get; set; } = 1.0; // Text opacity: 0.0 ~ 1.0 (0% ~ 100%)
+    public double PopupFontSize { get; set; } = 14.5; // Screenshot popup font size (10 ~ 28)
+    public double ReaderFontSize { get; set; } = 14.0; // Literature reader right-panel font size (10 ~ 28)
     public string PopupBgColor { get; set; } = "";   // Empty = follow global theme; otherwise #RRGGBB
     public string PopupTextColor { get; set; } = ""; // Empty = follow global theme; otherwise #RRGGBB
+
+    // Persistent Layout Memory for ALL MainWindow Panels & Splitters
+    public double MainWindowWidth { get; set; } = 1160;
+    public double MainWindowHeight { get; set; } = 740;
+    public bool MainWindowMaximized { get; set; } = false;
+    public double SidebarWidth { get; set; } = 228;
+    public bool SidebarCollapsed { get; set; } = false;
+    public double ReaderLeftColStar { get; set; } = 1.48;
+    public double ReaderRightColStar { get; set; } = 1.0;
+    public double ReaderOrigRowStar { get; set; } = 0.9;
+    public double ReaderTransRowStar { get; set; } = 1.15;
+    public double ReaderBottomRowStar { get; set; } = 0.65;
+    public double LookupInputRowHeight { get; set; } = 150;
+    public double DictTopRowHeight { get; set; } = 0; // 0 = Auto until user drags splitter
     public bool AutoCopyImageToClipboard { get; set; } = true;
     public bool AutoSaveLookedUpWords { get; set; } = false;
     public bool LaunchAtStartup { get; set; } = true;

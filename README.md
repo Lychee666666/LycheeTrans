@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-v1.0.5-0A84FF?style=flat-square" alt="Version"/>
+  <img src="https://img.shields.io/badge/Version-v1.0.6-0A84FF?style=flat-square" alt="Version"/>
   <img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20(x64)-0A84FF?style=flat-square&logo=windows" alt="Platform"/>
   <img src="https://img.shields.io/badge/PDF%20Engine-Chromium%20PDFium%20ClearType-10B981?style=flat-square" alt="Chromium PDFium"/>
   <img src="https://img.shields.io/badge/OCR-WinRT%20Local%20Offline%20(~80ms)-30D158?style=flat-square" alt="Local OCR"/>
@@ -164,6 +164,18 @@ ISCC.exe Installer/LycheeTrans.iss
 ---
 
 ## 📋 更新日志（Changelog）
+
+### v1.0.6（全界面尺寸与比例永久记忆 + 全元素 0%–100% 透明同步 + 自由字号调节）
+- **💾 全界面所有窗口与分割框永久记忆**：
+  - 全面持久化主窗口尺寸/最大化状态、侧边栏宽度与收起状态、文献阅读左右分栏比例、右侧「原文框 / 学术译文框 / 词典解释框」高度比例、查词翻译输入框高度、词典管理分割高度，以及截图翻译弹窗的整体宽高与内部三框比例；
+  - 彻底修复重新选词或点击新单词时，手动拉好的原文/译文/词典框高度被重置回默认值的问题；
+  - 截图翻译弹窗改用屏幕绝对坐标锚点 8 方向缩放（消除拖拽左上角抖动与回弹），拖拽结束与关闭窗口多重持久化保存，每次新弹窗严格按你调好的尺寸打开。
+- **🪟 截图翻译弹窗全元素 0%–100% 透明同步**：
+  - 修复 `ComboBox` 与 `SecondaryButton` 控件模板写死不透明底色/边框的问题；
+  - 语言下拉框、所有操作小按钮、编辑框、分割条、缩放手柄、动态词典标签与短语卡片全部随「背景透明度 0%–100%」平滑同步透明（0% 时无任何残留实心小框），并在低背景透明度时自动提升彩色按钮文字对比度；
+  - 所有标题、提示语、语言栏、滑块文字、按钮文字与词典卡片文字全部随「文字透明度 0%–100%」统一同步变化，并修复自定义弹窗字体颜色未覆盖词典详情正文的问题。
+- **🔠 文献翻译与截图弹窗自由字号调节（自动记忆）**：
+  - **文献翻译右侧栏**与**截图翻译弹窗**均新增紧凑型 `A−` / `字号` / `A+` 调节控件（范围 `10–28`，自动持久化），实时同步缩放原文、编辑框、译文及词典释义/短语/例句字号。
 
 ### v1.0.5（学术 PDF 阅读体验终极完善：连续滚动全页 + 递归 XY-Cut 精准分栏零串栏）
 - **📜 全文档连续纵向滚轮翻页（仿知云 / Edge 长卷阅读）**：

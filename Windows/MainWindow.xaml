@@ -10,6 +10,7 @@
         FontFamily="Segoe UI Variable Display, Microsoft YaHei UI, Segoe UI"
         PreviewKeyDown="Window_PreviewKeyDown"
         StateChanged="Window_StateChanged"
+        SizeChanged="Window_SizeChanged"
         Closing="Window_Closing">
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="30" ResizeBorderThickness="6" GlassFrameThickness="1" CornerRadius="14" UseAeroCaptionButtons="False"/>
@@ -90,10 +91,10 @@
             <Grid x:Name="PageLookup" Visibility="Collapsed">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="150" MinHeight="80"/>
+                    <RowDefinition x:Name="LookupInputRow" Height="150" MinHeight="60"/>
                     <RowDefinition Height="10"/>
                     <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*" MinHeight="120"/>
+                    <RowDefinition Height="*" MinHeight="100"/>
                 </Grid.RowDefinitions>
 
                 <Grid Grid.Row="0" Margin="0,0,0,12">
@@ -136,7 +137,7 @@
                              PreviewKeyDown="InputQueryBox_PreviewKeyDown"/>
                 </Border>
 
-                <GridSplitter Grid.Row="2" Height="10" HorizontalAlignment="Stretch" VerticalAlignment="Center" Background="Transparent" Cursor="SizeNS" ToolTip="上下拖动调整输入框与译文框高度">
+                <GridSplitter Grid.Row="2" Height="10" HorizontalAlignment="Stretch" VerticalAlignment="Center" Background="Transparent" Cursor="SizeNS" ToolTip="上下拖动调整输入框与译文框高度（自动记忆）" DragCompleted="LookupSplitter_DragCompleted">
                     <GridSplitter.Template>
                         <ControlTemplate TargetType="GridSplitter">
                             <Grid Background="Transparent">
@@ -225,9 +226,9 @@
             <!-- PAGE 2B: Authentic Zhiyun-Style Document Reader & Translator (PDF / Word / TXT) -->
             <Grid x:Name="PageReader" Visibility="Collapsed" Margin="-6,0,-10,-12" AllowDrop="True" DragOver="PageReader_DragOver" Drop="PageReader_Drop">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="1.48*" MinWidth="320"/>
+                    <ColumnDefinition x:Name="ReaderLeftCol" Width="1.48*" MinWidth="320"/>
                     <ColumnDefinition Width="10"/>
-                    <ColumnDefinition Width="1*" MinWidth="260"/>
+                    <ColumnDefinition x:Name="ReaderRightCol" Width="1*" MinWidth="260"/>
                 </Grid.ColumnDefinitions>
 
                 <!-- LEFT HALF: Zhiyun Tab Bar + Mode Bar + Centered Zoom/Page Bar + Home/Recent or Document Viewport -->
@@ -504,7 +505,7 @@
                 </Border>
 
                 <!-- Visible Draggable Vertical Column Splitter (Left <-> Right) -->
-                <GridSplitter Grid.Column="1" Width="10" HorizontalAlignment="Stretch" Background="Transparent" Cursor="SizeWE" ToolTip="左右拖动调整文献区与翻译区宽度">
+                <GridSplitter Grid.Column="1" Width="10" HorizontalAlignment="Stretch" Background="Transparent" Cursor="SizeWE" ToolTip="左右拖动调整文献区与翻译区宽度（自动记忆）" DragCompleted="ReaderColSplitter_DragCompleted">
                     <GridSplitter.Template>
                         <ControlTemplate TargetType="GridSplitter">
                             <Grid Background="Transparent">
@@ -520,9 +521,9 @@
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="0.9*" MinHeight="75"/>
+                            <RowDefinition x:Name="ReaderOrigRow" Height="0.9*" MinHeight="75"/>
                             <RowDefinition Height="9"/>
-                            <RowDefinition Height="1.15*" MinHeight="85"/>
+                            <RowDefinition x:Name="ReaderTransRow" Height="1.15*" MinHeight="85"/>
                             <RowDefinition x:Name="ReaderBottomSplitterRow" Height="0"/>
                             <RowDefinition x:Name="ReaderBottomRow" Height="Auto"/>
                         </Grid.RowDefinitions>
@@ -543,9 +544,16 @@
                             </StackPanel>
                         </DockPanel>
 
-                        <!-- Row 1: Language & Auto-Clean Controls -->
+                        <!-- Row 1: Language, Font Size & Auto-Clean Controls -->
                         <DockPanel Grid.Row="1" Margin="0,0,0,9">
-                            <CheckBox x:Name="ChkReaderMergeLines" DockPanel.Dock="Right" Content="🧹 去断行" IsChecked="True" Foreground="{DynamicResource TextSecondary}" FontSize="11.5" VerticalAlignment="Center" ToolTip="自动合并 PDF 硬换行、修复连字符断词与 Unicode 连字（知云同款学术排版预处理）" Cursor="Hand"/>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="调节文献翻译右侧栏字号（自动记忆）">
+                                    <Button x:Name="BtnReaderFontDown" Content="A−" Click="BtnReaderFontDown_Click" Style="{StaticResource SecondaryButton}" Padding="5,2" FontSize="10.5" MinWidth="24" ToolTip="减小字号"/>
+                                    <TextBlock x:Name="ReaderFontSizeText" Text="14" Foreground="{DynamicResource TextSecondary}" FontSize="11" FontWeight="SemiBold" MinWidth="22" TextAlignment="Center" VerticalAlignment="Center" Margin="2,0"/>
+                                    <Button x:Name="BtnReaderFontUp" Content="A+" Click="BtnReaderFontUp_Click" Style="{StaticResource SecondaryButton}" Padding="5,2" FontSize="10.5" MinWidth="24" ToolTip="增大字号"/>
+                                </StackPanel>
+                                <CheckBox x:Name="ChkReaderMergeLines" Content="🧹 去断行" IsChecked="True" Foreground="{DynamicResource TextSecondary}" FontSize="11.5" VerticalAlignment="Center" ToolTip="自动合并 PDF 硬换行、修复连字符断词与 Unicode 连字（知云同款学术排版预处理）" Cursor="Hand"/>
+                            </StackPanel>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <ComboBox x:Name="CmbReaderSrcLang" Width="82" MinHeight="28" Padding="6,2" FontSize="11.5" SelectedIndex="0" SelectionChanged="ReaderLang_Changed">
                                     <ComboBoxItem Content="自动" Tag="auto"/>
@@ -591,7 +599,7 @@
                         </Border>
 
                         <!-- Row 3: Draggable Horizontal Splitter (Original <-> Translation) -->
-                        <GridSplitter Grid.Row="3" Height="9" HorizontalAlignment="Stretch" VerticalAlignment="Center" Background="Transparent" Cursor="SizeNS" ToolTip="上下拖动调整原文框与译文框高度">
+                        <GridSplitter Grid.Row="3" Height="9" HorizontalAlignment="Stretch" VerticalAlignment="Center" Background="Transparent" Cursor="SizeNS" ToolTip="上下拖动调整原文框与译文框高度（自动记忆）" DragCompleted="ReaderRowSplitter_DragCompleted">
                             <GridSplitter.Template>
                                 <ControlTemplate TargetType="GridSplitter">
                                     <Grid Background="Transparent">
@@ -626,7 +634,7 @@
                         </Border>
 
                         <!-- Row 5: Draggable Horizontal Splitter (Translation <-> Terms/Dict) -->
-                        <GridSplitter x:Name="ReaderBottomSplitter" Grid.Row="5" Height="9" HorizontalAlignment="Stretch" VerticalAlignment="Center" Background="Transparent" Cursor="SizeNS" Visibility="Collapsed" ToolTip="上下拖动调整术语/词典区高度">
+                        <GridSplitter x:Name="ReaderBottomSplitter" Grid.Row="5" Height="9" HorizontalAlignment="Stretch" VerticalAlignment="Center" Background="Transparent" Cursor="SizeNS" Visibility="Collapsed" ToolTip="上下拖动调整术语/词典区高度（自动记忆）" DragCompleted="ReaderRowSplitter_DragCompleted">
                             <GridSplitter.Template>
                                 <ControlTemplate TargetType="GridSplitter">
                                     <Grid Background="Transparent">
@@ -747,7 +755,7 @@
             <Grid x:Name="PageDict" Visibility="Collapsed">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto" MinHeight="120"/>
+                    <RowDefinition x:Name="DictTopRow" Height="Auto" MinHeight="120"/>
                     <RowDefinition Height="10"/>
                     <RowDefinition Height="*" MinHeight="120"/>
                     <RowDefinition Height="Auto"/>
@@ -800,7 +808,7 @@
                 </ScrollViewer>
 
                 <!-- Draggable Horizontal Splitter (Config <-> Dictionary Table) -->
-                <GridSplitter Grid.Row="2" Height="10" HorizontalAlignment="Stretch" VerticalAlignment="Center" Background="Transparent" Cursor="SizeNS" ToolTip="上下拖动调整上方设置区与下方词典列表高度">
+                <GridSplitter Grid.Row="2" Height="10" HorizontalAlignment="Stretch" VerticalAlignment="Center" Background="Transparent" Cursor="SizeNS" ToolTip="上下拖动调整上方设置区与下方词典列表高度（自动记忆）" DragCompleted="DictSplitter_DragCompleted">
                     <GridSplitter.Template>
                         <ControlTemplate TargetType="GridSplitter">
                             <Grid Background="Transparent">
@@ -1198,7 +1206,8 @@
                       Background="Transparent"
                       Cursor="SizeWE"
                       Panel.ZIndex="15"
-                      ToolTip="左右拖动自由调整左侧导航栏宽度"/>
+                      ToolTip="左右拖动自由调整左侧导航栏宽度（自动记忆）"
+                      DragCompleted="SidebarSplitter_DragCompleted"/>
 
         <!-- Sleek Edge Arrow Handle on the right side of the Sidebar (collapse left / expand right) -->
         <Button x:Name="BtnToggleSidebar"

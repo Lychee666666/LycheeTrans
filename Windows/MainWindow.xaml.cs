@@ -208,6 +208,7 @@ public partial class MainWindow : Window
         Deactivated += (_, _) => AbortRecordingIfActive();
 
         LoadSettingsToUi();
+        RestoreLayoutFromSettings();
         BuildThemeSwatches();
         BuildCustomColorSwatches();
         InitAnnotColorSwatches();
@@ -1381,6 +1382,169 @@ public partial class MainWindow : Window
         menu.IsOpen = true;
     }
 
+    private void RestoreLayoutFromSettings()
+    {
+        var s = _settings.Current;
+        if (s.MainWindowWidth >= MinWidth && s.MainWindowWidth <= 3840) Width = s.MainWindowWidth;
+        if (s.MainWindowHeight >= MinHeight && s.MainWindowHeight <= 2160) Height = s.MainWindowHeight;
+        if (s.MainWindowMaximized) WindowState = WindowState.Maximized;
+
+        _savedSidebarWidth = Math.Clamp(s.SidebarWidth, 168, 360);
+        _sidebarCollapsed = s.SidebarCollapsed;
+        if (_sidebarCollapsed)
+        {
+            SidebarCol.MinWidth = 0;
+            SidebarCol.Width = new GridLength(0);
+            SidebarBorder.Visibility = Visibility.Collapsed;
+            SidebarSplitter.Visibility = Visibility.Collapsed;
+            SidebarToggleArrow.Data = Geometry.Parse("M 1,1 L 5,5.5 L 1,10");
+            BtnToggleSidebar.ToolTip = "向右展开左侧导航栏";
+        }
+        else
+        {
+            SidebarCol.MinWidth = 168;
+            SidebarCol.Width = new GridLength(_savedSidebarWidth);
+        }
+
+        if (s.ReaderLeftColStar > 0.1 && s.ReaderRightColStar > 0.1)
+        {
+            ReaderLeftCol.Width = new GridLength(s.ReaderLeftColStar, GridUnitType.Star);
+            ReaderRightCol.Width = new GridLength(s.ReaderRightColStar, GridUnitType.Star);
+        }
+        if (s.ReaderOrigRowStar > 0.1 && s.ReaderTransRowStar > 0.1)
+        {
+            ReaderOrigRow.Height = new GridLength(s.ReaderOrigRowStar, GridUnitType.Star);
+            ReaderTransRow.Height = new GridLength(s.ReaderTransRowStar, GridUnitType.Star);
+        }
+        if (s.LookupInputRowHeight >= 60 && s.LookupInputRowHeight <= 800)
+            LookupInputRow.Height = new GridLength(s.LookupInputRowHeight);
+        if (s.DictTopRowHeight >= 120 && s.DictTopRowHeight <= 800)
+            DictTopRow.Height = new GridLength(s.DictTopRowHeight);
+
+        _currentReaderFontSize = Math.Clamp(s.ReaderFontSize <= 0 ? 14.0 : s.ReaderFontSize, 10.0, 28.0);
+        ApplyReaderFontSize(_currentReaderFontSize, save: false);
+    }
+
+    private double _currentReaderFontSize = 14.0;
+    private System.Windows.Threading.DispatcherTimer? _mainResizeSaveDebounce;
+
+    private void BtnReaderFontDown_Click(object sender, RoutedEventArgs e) => ApplyReaderFontSize(_currentReaderFontSize - 1.0, save: true);
+    private void BtnReaderFontUp_Click(object sender, RoutedEventArgs e) => ApplyReaderFontSize(_currentReaderFontSize + 1.0, save: true);
+
+    private void ApplyReaderFontSize(double size, bool save)
+    {
+        _currentReaderFontSize = Math.Clamp(Math.Round(size * 2) / 2.0, 10.0, 28.0);
+        ReaderOriginalBlock.FontSize = _currentReaderFontSize;
+        ReaderOriginalBlock.LineHeight = Math.Round(_currentReaderFontSize * 1.6);
+        ReaderTranslatedBox.FontSize = _currentReaderFontSize;
+        ReaderDictWord.FontSize = Math.Round(_currentReaderFontSize + 2.0);
+        double dictBodySize = Math.Max(10.0, _currentReaderFontSize - 1.0);
+        ReaderDictBody.FontSize = dictBodySize;
+        ReaderDictBody.LineHeight = Math.Round(dictBodySize * 1.52);
+        ReaderFontSizeText.Text = $"{Math.Round(_currentReaderFontSize):0}";
+
+        if (save)
+        {
+            _settings.Current.ReaderFontSize = _currentReaderFontSize;
+            _settings.Save();
+        }
+    }
+
+    private void Window_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        _mainResizeSaveDebounce ??= new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(450) };
+        _mainResizeSaveDebounce.Stop();
+        _mainResizeSaveDebounce.Tick -= MainResizeSaveDebounce_Tick;
+        _mainResizeSaveDebounce.Tick += MainResizeSaveDebounce_Tick;
+        _mainResizeSaveDebounce.Start();
+    }
+
+    private void MainResizeSaveDebounce_Tick(object? sender, EventArgs e)
+    {
+        _mainResizeSaveDebounce?.Stop();
+        try
+        {
+            _settings.Current.MainWindowMaximized = WindowState == WindowState.Maximized;
+            var bounds = WindowState == WindowState.Normal ? new Rect(Left, Top, ActualWidth, ActualHeight) : RestoreBounds;
+            if (bounds.Width >= MinWidth && bounds.Width <= 3840)
+                _settings.Current.MainWindowWidth = Math.Round(bounds.Width);
+            if (bounds.Height >= MinHeight && bounds.Height <= 2160)
+                _settings.Current.MainWindowHeight = Math.Round(bounds.Height);
+            _settings.Save();
+        }
+        catch { }
+    }
+
+    private void SidebarSplitter_DragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
+    {
+        if (!_sidebarCollapsed && SidebarCol.ActualWidth >= 160)
+        {
+            _savedSidebarWidth = Math.Round(SidebarCol.ActualWidth);
+            _settings.Current.SidebarWidth = _savedSidebarWidth;
+            _settings.Save();
+        }
+    }
+
+    private void ReaderColSplitter_DragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
+    {
+        if (ReaderLeftCol.Width.IsStar && ReaderRightCol.Width.IsStar)
+        {
+            double total = Math.Max(0.01, ReaderLeftCol.Width.Value + ReaderRightCol.Width.Value);
+            _settings.Current.ReaderLeftColStar = Math.Round(ReaderLeftCol.Width.Value / total * 2.5, 4);
+            _settings.Current.ReaderRightColStar = Math.Round(ReaderRightCol.Width.Value / total * 2.5, 4);
+            _settings.Save();
+        }
+    }
+
+    private void ReaderRowSplitter_DragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
+    {
+        if (ReaderOrigRow.Height.IsStar && ReaderTransRow.Height.IsStar)
+        {
+            double orig = Math.Max(0.05, ReaderOrigRow.Height.Value);
+            double trans = Math.Max(0.05, ReaderTransRow.Height.Value);
+            double bot = (ReaderBottomPanel.Visibility == Visibility.Visible && ReaderBottomRow.Height.IsStar)
+                ? Math.Max(0.05, ReaderBottomRow.Height.Value)
+                : 0;
+            double sum = orig + trans + bot;
+            double scale = (bot > 0 ? 2.7 : 2.05) / Math.Max(0.01, sum);
+            _settings.Current.ReaderOrigRowStar = Math.Round(orig * scale, 4);
+            _settings.Current.ReaderTransRowStar = Math.Round(trans * scale, 4);
+            if (bot > 0)
+                _settings.Current.ReaderBottomRowStar = Math.Round(bot * scale, 4);
+            _settings.Save();
+        }
+    }
+
+    private void LookupSplitter_DragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
+    {
+        if (LookupInputRow.ActualHeight >= 60)
+        {
+            _settings.Current.LookupInputRowHeight = Math.Round(LookupInputRow.ActualHeight);
+            _settings.Save();
+        }
+    }
+
+    private void DictSplitter_DragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
+    {
+        if (DictTopRow.ActualHeight >= 120)
+        {
+            _settings.Current.DictTopRowHeight = Math.Round(DictTopRow.ActualHeight);
+            _settings.Save();
+        }
+    }
+
+    private void SaveMainWindowGeometry()
+    {
+        _settings.Current.MainWindowMaximized = WindowState == WindowState.Maximized;
+        if (WindowState == WindowState.Normal && Width >= MinWidth && Height >= MinHeight)
+        {
+            _settings.Current.MainWindowWidth = Math.Round(Width);
+            _settings.Current.MainWindowHeight = Math.Round(Height);
+        }
+        _settings.Save();
+    }
+
     private void BtnToggleSidebar_Click(object sender, RoutedEventArgs e)
     {
         _sidebarCollapsed = !_sidebarCollapsed;
@@ -1400,6 +1564,9 @@ public partial class MainWindow : Window
             SidebarCol.MinWidth = 168;
             SidebarCol.Width = new GridLength(Math.Clamp(_savedSidebarWidth, 168, 360));
         }
+        _settings.Current.SidebarCollapsed = _sidebarCollapsed;
+        _settings.Current.SidebarWidth = Math.Round(_savedSidebarWidth);
+        _settings.Save();
         SidebarToggleArrow.Data = Geometry.Parse(_sidebarCollapsed ? "M 1,1 L 5,5.5 L 1,10" : "M 5,1 L 1,5.5 L 5,10");
         BtnToggleSidebar.ToolTip = _sidebarCollapsed ? "向右展开左侧导航栏" : "向左收起左侧导航栏（让阅读与翻译区更大）";
     }
@@ -1431,6 +1598,7 @@ public partial class MainWindow : Window
     private void Window_Closing(object sender, CancelEventArgs e)
     {
         AbortRecordingIfActive();
+        SaveMainWindowGeometry();
         if (!AllowClose)
         {
             e.Cancel = true;
@@ -2059,10 +2227,27 @@ public partial class MainWindow : Window
     private void SyncReaderBottomVisibility()
     {
         bool anyVisible = ReaderTermsCard.Visibility == Visibility.Visible || ReaderDictCard.Visibility == Visibility.Visible;
+        bool wasVisible = ReaderBottomPanel.Visibility == Visibility.Visible;
+
+        // CRITICAL: Never reset the user's manually dragged box heights when clicking another word!
+        if (anyVisible == wasVisible) return;
+
+        if (!anyVisible && ReaderBottomRow.Height.IsStar && ReaderBottomRow.Height.Value > 0.05)
+        {
+            double orig = ReaderOrigRow.Height.IsStar ? ReaderOrigRow.Height.Value : 0.9;
+            double trans = ReaderTransRow.Height.IsStar ? ReaderTransRow.Height.Value : 1.15;
+            double bot = ReaderBottomRow.Height.Value;
+            double scale = 2.7 / Math.Max(0.01, orig + trans + bot);
+            _settings.Current.ReaderBottomRowStar = Math.Round(bot * scale, 4);
+            _settings.Save();
+        }
+
         ReaderBottomPanel.Visibility = anyVisible ? Visibility.Visible : Visibility.Collapsed;
         ReaderBottomSplitter.Visibility = anyVisible ? Visibility.Visible : Visibility.Collapsed;
         ReaderBottomSplitterRow.Height = anyVisible ? new GridLength(9) : new GridLength(0);
-        ReaderBottomRow.Height = anyVisible ? new GridLength(0.55, GridUnitType.Star) : GridLength.Auto;
+        ReaderBottomRow.Height = anyVisible
+            ? new GridLength(Math.Clamp(_settings.Current.ReaderBottomRowStar, 0.2, 4.0), GridUnitType.Star)
+            : GridLength.Auto;
         ReaderBottomRow.MinHeight = anyVisible ? 70 : 0;
     }
 

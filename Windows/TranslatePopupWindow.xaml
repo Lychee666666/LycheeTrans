@@ -7,10 +7,10 @@
         Topmost="True"
         ShowInTaskbar="False"
         Width="540"
-        MinWidth="390"
-        MinHeight="280"
+        MinWidth="340"
+        MinHeight="240"
         SizeToContent="Height"
-        MaxHeight="980"
+        MaxHeight="1080"
         Deactivated="Window_Deactivated"
         KeyDown="Window_KeyDown"
         PreviewMouseWheel="Window_PreviewMouseWheel">
@@ -36,7 +36,7 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <StackPanel x:Name="PopupTitlePanel" Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="✨ LycheeTrans" Foreground="#FF5E7E" FontWeight="Bold" FontSize="13.5"/>
                         <TextBlock x:Name="SpeedBadge" Text="识别中..." Foreground="{DynamicResource TextSecondary}" FontSize="11.5" Margin="8,1,0,0" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
@@ -46,38 +46,45 @@
                         <Button x:Name="BtnAnnotateImg" Content="✏️标注" ToolTip="标注原截图" Click="BtnAnnotateImg_Click" Padding="6,3" Margin="2,0" Style="{StaticResource GhostToolButton}" FontSize="11" Visibility="Collapsed"/>
                         <Button x:Name="BtnCopyImg" Content="📋复图" ToolTip="复制原截图" Click="BtnCopyImg_Click" Padding="6,3" Margin="2,0" Style="{StaticResource GhostToolButton}" FontSize="11" Visibility="Collapsed"/>
                         <Button x:Name="BtnSaveImg" Content="💾保存" ToolTip="另存原截图为图片文件" Click="BtnSaveImg_Click" Padding="6,3" Margin="2,0" Style="{StaticResource GhostToolButton}" FontSize="11" Visibility="Collapsed"/>
-                        <Button Content="📚" ToolTip="打开生词本与词典" Click="BtnOpenMain_Click" Padding="6,3" Margin="2,0" Style="{StaticResource GhostToolButton}" FontSize="11.5"/>
-                        <Button Content="✕" Click="BtnClose_Click" Padding="7,3" Margin="4,0,0,0" Background="#28FF453A" Foreground="#EF4444" BorderThickness="0" FontSize="11.5" Cursor="Hand"/>
+                        <Button x:Name="BtnOpenMain" Content="📚" ToolTip="打开生词本与词典" Click="BtnOpenMain_Click" Padding="6,3" Margin="2,0" Style="{StaticResource GhostToolButton}" FontSize="11.5"/>
+                        <Button x:Name="BtnClosePopup" Content="✕" Click="BtnClose_Click" Padding="7,3" Margin="4,0,0,0" Background="#28FF453A" Foreground="#EF4444" BorderThickness="0" FontSize="11.5" Cursor="Hand"/>
                     </StackPanel>
                 </Grid>
 
                 <!-- Row 1: Language Switcher + Dual Independent Opacity Sliders (Background + Text) -->
                 <Border x:Name="LangBarBorder" Grid.Row="1" Background="#E61C1C24" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="9,6" Margin="0,0,0,8">
                     <StackPanel>
-                        <!-- Line 1: Source <-> Target Language -->
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,5">
-                            <TextBlock Text="🌐" Foreground="{DynamicResource TextSecondary}" FontSize="11.5" VerticalAlignment="Center" Margin="1,0,6,0"/>
-                            <ComboBox x:Name="CmbPopupSrcLang" Width="100" MinHeight="26" Padding="7,2" FontSize="11.5" DropDownOpened="LangCombo_DropDownOpened" DropDownClosed="LangCombo_DropDownClosed" SelectionChanged="LangCombo_SelectionChanged">
-                                <ComboBoxItem Content="自动检测" Tag="auto"/>
-                                <ComboBoxItem Content="英语" Tag="en"/>
-                                <ComboBoxItem Content="简体中文" Tag="zh"/>
-                                <ComboBoxItem Content="日语" Tag="ja"/>
-                                <ComboBoxItem Content="韩语" Tag="ko"/>
-                                <ComboBoxItem Content="法语" Tag="fr"/>
-                                <ComboBoxItem Content="德语" Tag="de"/>
-                                <ComboBoxItem Content="俄语" Tag="ru"/>
-                            </ComboBox>
-                            <Button Content="⇄" ToolTip="互换源语言和目标语言" Click="BtnSwapLang_Click" Style="{StaticResource GhostToolButton}" Foreground="{DynamicResource AccentBlue}" Padding="7,2" Margin="5,0" FontSize="12"/>
-                            <ComboBox x:Name="CmbPopupTgtLang" Width="100" MinHeight="26" Padding="7,2" FontSize="11.5" DropDownOpened="LangCombo_DropDownOpened" DropDownClosed="LangCombo_DropDownClosed" SelectionChanged="LangCombo_SelectionChanged">
-                                <ComboBoxItem Content="简体中文" Tag="zh"/>
-                                <ComboBoxItem Content="英语" Tag="en"/>
-                                <ComboBoxItem Content="日语" Tag="ja"/>
-                                <ComboBoxItem Content="韩语" Tag="ko"/>
-                                <ComboBoxItem Content="法语" Tag="fr"/>
-                                <ComboBoxItem Content="德语" Tag="de"/>
-                                <ComboBoxItem Content="俄语" Tag="ru"/>
-                            </ComboBox>
-                        </StackPanel>
+                        <!-- Line 1: Source <-> Target Language + Font Size Stepper -->
+                        <DockPanel VerticalAlignment="Center" Margin="0,0,0,5">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" ToolTip="调节截图翻译弹窗字号（自动记忆）">
+                                <Button x:Name="BtnPopupFontDown" Content="A−" Click="BtnPopupFontDown_Click" Style="{StaticResource SecondaryButton}" Padding="5,1" FontSize="10.5" MinWidth="24" ToolTip="减小字号"/>
+                                <TextBlock x:Name="PopupFontSizeText" Text="14" Foreground="{DynamicResource TextSecondary}" FontSize="11" FontWeight="SemiBold" MinWidth="24" TextAlignment="Center" VerticalAlignment="Center" Margin="2,0"/>
+                                <Button x:Name="BtnPopupFontUp" Content="A+" Click="BtnPopupFontUp_Click" Style="{StaticResource SecondaryButton}" Padding="5,1" FontSize="10.5" MinWidth="24" ToolTip="增大字号"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock x:Name="LangGlobeIcon" Text="🌐" Foreground="{DynamicResource TextSecondary}" FontSize="11.5" VerticalAlignment="Center" Margin="1,0,6,0"/>
+                                <ComboBox x:Name="CmbPopupSrcLang" Width="96" MinHeight="26" Padding="7,2" FontSize="11.5" DropDownOpened="LangCombo_DropDownOpened" DropDownClosed="LangCombo_DropDownClosed" SelectionChanged="LangCombo_SelectionChanged">
+                                    <ComboBoxItem Content="自动检测" Tag="auto"/>
+                                    <ComboBoxItem Content="英语" Tag="en"/>
+                                    <ComboBoxItem Content="简体中文" Tag="zh"/>
+                                    <ComboBoxItem Content="日语" Tag="ja"/>
+                                    <ComboBoxItem Content="韩语" Tag="ko"/>
+                                    <ComboBoxItem Content="法语" Tag="fr"/>
+                                    <ComboBoxItem Content="德语" Tag="de"/>
+                                    <ComboBoxItem Content="俄语" Tag="ru"/>
+                                </ComboBox>
+                                <Button x:Name="BtnSwapLang" Content="⇄" ToolTip="互换源语言和目标语言" Click="BtnSwapLang_Click" Style="{StaticResource GhostToolButton}" Foreground="{DynamicResource AccentBlue}" Padding="6,2" Margin="4,0" FontSize="12"/>
+                                <ComboBox x:Name="CmbPopupTgtLang" Width="96" MinHeight="26" Padding="7,2" FontSize="11.5" DropDownOpened="LangCombo_DropDownOpened" DropDownClosed="LangCombo_DropDownClosed" SelectionChanged="LangCombo_SelectionChanged">
+                                    <ComboBoxItem Content="简体中文" Tag="zh"/>
+                                    <ComboBoxItem Content="英语" Tag="en"/>
+                                    <ComboBoxItem Content="日语" Tag="ja"/>
+                                    <ComboBoxItem Content="韩语" Tag="ko"/>
+                                    <ComboBoxItem Content="法语" Tag="fr"/>
+                                    <ComboBoxItem Content="德语" Tag="de"/>
+                                    <ComboBoxItem Content="俄语" Tag="ru"/>
+                                </ComboBox>
+                            </StackPanel>
+                        </DockPanel>
 
                         <!-- Line 2: Independent Background Opacity & Text Opacity Sliders -->
                         <Grid>
@@ -89,14 +96,14 @@
 
                             <!-- Background Opacity (0% ~ 100%) -->
                             <DockPanel Grid.Column="0" VerticalAlignment="Center" ToolTip="单独调节窗口背景透明度（0% ~ 100%，不影响文字，也可用 Ctrl + 滚轮调节）">
-                                <TextBlock DockPanel.Dock="Left" Text="🪟 背景" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                                <TextBlock x:Name="BgOpLabel" DockPanel.Dock="Left" Text="🪟 背景" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,5,0"/>
                                 <TextBlock x:Name="BgOpacityPctText" DockPanel.Dock="Right" Text="96%" Foreground="{DynamicResource TextMuted}" FontSize="10.5" Width="34" TextAlignment="Right" VerticalAlignment="Center" Margin="4,0,0,0"/>
                                 <Slider x:Name="BgOpacitySlider" Minimum="0.0" Maximum="1.0" Value="0.96" SmallChange="0.05" LargeChange="0.1" VerticalAlignment="Center" ValueChanged="BgOpacitySlider_ValueChanged" Cursor="Hand"/>
                             </DockPanel>
 
                             <!-- Text Opacity (0% ~ 100%) -->
                             <DockPanel Grid.Column="2" VerticalAlignment="Center" ToolTip="单独调节原文与译文文字不透明度（0% ~ 100%，也可用 Ctrl + Shift + 滚轮调节）">
-                                <TextBlock DockPanel.Dock="Left" Text="🔤 文字" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                                <TextBlock x:Name="TxtOpLabel" DockPanel.Dock="Left" Text="🔤 文字" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,5,0"/>
                                 <TextBlock x:Name="TextOpacityPctText" DockPanel.Dock="Right" Text="100%" Foreground="{DynamicResource TextMuted}" FontSize="10.5" Width="34" TextAlignment="Right" VerticalAlignment="Center" Margin="4,0,0,0"/>
                                 <Slider x:Name="TextOpacitySlider" Minimum="0.0" Maximum="1.0" Value="1.0" SmallChange="0.05" LargeChange="0.1" VerticalAlignment="Center" ValueChanged="TextOpacitySlider_ValueChanged" Cursor="Hand"/>
                             </DockPanel>
@@ -113,9 +120,9 @@
                         </Grid.RowDefinitions>
                         <DockPanel Margin="0,0,0,6">
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0">
-                                <Button Content="🔊 朗读" ToolTip="朗读原文" Click="BtnSpeakOrig_Click" Style="{StaticResource SecondaryButton}" Padding="6,2" Margin="0,0,4,0" FontSize="11"/>
+                                <Button x:Name="BtnSpeakOrig" Content="🔊 朗读" ToolTip="朗读原文" Click="BtnSpeakOrig_Click" Style="{StaticResource SecondaryButton}" Padding="6,2" Margin="0,0,4,0" FontSize="11"/>
                                 <Button x:Name="BtnToggleEdit" Content="✏️ 编辑" Click="BtnToggleEdit_Click" Style="{StaticResource SecondaryButton}" Padding="6,2" Margin="0,0,4,0" FontSize="11"/>
-                                <Button Content="复制原文" Click="BtnCopyOrig_Click" Style="{StaticResource SecondaryButton}" Padding="6,2" FontSize="11"/>
+                                <Button x:Name="BtnCopyOrig" Content="复制原文" Click="BtnCopyOrig_Click" Style="{StaticResource SecondaryButton}" Padding="6,2" FontSize="11"/>
                             </StackPanel>
                             <TextBlock x:Name="OrigHintLabel" Text="原文（点击任意单词查词典释义与短语）" Foreground="{DynamicResource TextMuted}" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                         </DockPanel>
@@ -128,7 +135,7 @@
 
                             <!-- Mode B: Editable TextBox -->
                             <DockPanel x:Name="EditOriginalPanel" Visibility="Collapsed">
-                                <Button DockPanel.Dock="Bottom" Content="✓ 完成编辑并重新翻译 (Ctrl+Enter)" Click="BtnRetranslate_Click" HorizontalAlignment="Right" Margin="0,6,0,0" Padding="10,4" Style="{StaticResource PrimaryButton}" FontSize="11.5"/>
+                                <Button x:Name="BtnRetranslate" DockPanel.Dock="Bottom" Content="✓ 完成编辑并重新翻译 (Ctrl+Enter)" Click="BtnRetranslate_Click" HorizontalAlignment="Right" Margin="0,6,0,0" Padding="10,4" Style="{StaticResource PrimaryButton}" FontSize="11.5"/>
                                 <TextBox x:Name="OriginalTextBox"
                                          Background="{DynamicResource BgInput}" Foreground="{DynamicResource TextPrimary}" CaretBrush="{DynamicResource AccentBlue}"
                                          BorderBrush="{DynamicResource BorderAccent}" BorderThickness="1" Padding="7,5"
@@ -142,8 +149,9 @@
 
                 <!-- Row 3: Draggable Horizontal Splitter (Original <-> Translation) -->
                 <GridSplitter x:Name="OrigTransSplitter" Grid.Row="3" Height="10" HorizontalAlignment="Stretch" VerticalAlignment="Center" Background="Transparent" Cursor="SizeNS"
-                              ToolTip="上下拖动自由调整「原文框」与「译文框」的高度比例"
-                              DragStarted="InnerSplitter_DragStarted">
+                              ToolTip="上下拖动自由调整「原文框」与「译文框」的高度比例（自动记忆）"
+                              DragStarted="InnerSplitter_DragStarted"
+                              DragCompleted="InnerSplitter_DragCompleted">
                     <GridSplitter.Template>
                         <ControlTemplate TargetType="GridSplitter">
                             <Grid Background="Transparent">
@@ -164,9 +172,9 @@
                         <DockPanel Margin="0,0,0,5">
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                 <Button x:Name="BtnSaveSentenceVocab" Content="⭐ 收藏" Click="BtnSaveVocab_Click" Padding="7,2" Margin="0,0,5,0" Background="#D97706" Foreground="White" BorderThickness="0" FontSize="11" Cursor="Hand"/>
-                                <Button Content="复制译文" Click="BtnCopyTrans_Click" Padding="7,2" Background="{DynamicResource AccentBlue}" Foreground="White" BorderThickness="0" FontSize="11" Cursor="Hand"/>
+                                <Button x:Name="BtnCopyTrans" Content="复制译文" Click="BtnCopyTrans_Click" Padding="7,2" Background="{DynamicResource AccentBlue}" Foreground="White" BorderThickness="0" FontSize="11" Cursor="Hand"/>
                             </StackPanel>
-                            <TextBlock Text="译文" Foreground="{DynamicResource AccentBlue}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="TransHeaderLabel" Text="译文" Foreground="{DynamicResource AccentBlue}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
                         </DockPanel>
                         <Grid x:Name="TransTextHost" Grid.Row="1">
                             <TextBox x:Name="TranslatedTextBox"
@@ -181,8 +189,9 @@
 
                 <!-- Row 5: Draggable Horizontal Splitter (Translation <-> Rich Dict Card) -->
                 <GridSplitter x:Name="TransDictSplitter" Grid.Row="5" Height="10" HorizontalAlignment="Stretch" VerticalAlignment="Center" Background="Transparent" Cursor="SizeNS" Visibility="Collapsed"
-                              ToolTip="上下拖动调整「译文框」与「词典详情卡片」高度"
-                              DragStarted="InnerSplitter_DragStarted">
+                              ToolTip="上下拖动调整「译文框」与「词典详情卡片」高度（自动记忆）"
+                              DragStarted="InnerSplitter_DragStarted"
+                              DragCompleted="InnerSplitter_DragCompleted">
                     <GridSplitter.Template>
                         <ControlTemplate TargetType="GridSplitter">
                             <Grid Background="Transparent">
@@ -203,10 +212,10 @@
 
                         <DockPanel Grid.Row="0" Margin="0,0,0,6">
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button Content="⭐ 收入生词本" Click="BtnSaveRichWord_Click" Padding="9,4" Margin="0,0,5,0" Background="#D97706" Foreground="White" BorderThickness="0" FontSize="11.5" FontWeight="SemiBold" Cursor="Hand"/>
-                                <Button Content="✕" Click="BtnCloseDictCard_Click" Style="{StaticResource SecondaryButton}" Padding="6,4" FontSize="11"/>
+                                <Button x:Name="BtnSaveRichWord" Content="⭐ 收入生词本" Click="BtnSaveRichWord_Click" Padding="9,4" Margin="0,0,5,0" Background="#D97706" Foreground="White" BorderThickness="0" FontSize="11.5" FontWeight="SemiBold" Cursor="Hand"/>
+                                <Button x:Name="BtnCloseDictCard" Content="✕" Click="BtnCloseDictCard_Click" Style="{StaticResource SecondaryButton}" Padding="6,4" FontSize="11"/>
                             </StackPanel>
-                            <WrapPanel VerticalAlignment="Center">
+                            <WrapPanel x:Name="DictCardHeaderWrap" VerticalAlignment="Center">
                                 <TextBlock x:Name="DictCardWord" Foreground="{DynamicResource TextPrimary}" FontWeight="Bold" FontSize="18" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                 <Button x:Name="BtnSpeakUs" Click="BtnSpeakUs_Click" Style="{StaticResource SecondaryButton}" Padding="6,2" Margin="0,0,5,0" FontSize="11.5" Visibility="Collapsed"/>
                                 <Button x:Name="BtnSpeakUk" Click="BtnSpeakUk_Click" Style="{StaticResource SecondaryButton}" Padding="6,2" Margin="0,0,5,0" FontSize="11.5" Visibility="Collapsed"/>
@@ -224,18 +233,18 @@
             </Grid>
         </Border>
 
-        <!-- 8-Direction Invisible Edge & Corner Resize Thumbs (Smooth Frameless Resizing!) -->
-        <Thumb HorizontalAlignment="Left" VerticalAlignment="Stretch" Width="7" Margin="10,20,0,20" Opacity="0" Cursor="SizeWE" Tag="W" DragDelta="ResizeThumb_DragDelta" DragCompleted="ResizeThumb_DragCompleted"/>
-        <Thumb HorizontalAlignment="Right" VerticalAlignment="Stretch" Width="7" Margin="0,20,10,20" Opacity="0" Cursor="SizeWE" Tag="E" DragDelta="ResizeThumb_DragDelta" DragCompleted="ResizeThumb_DragCompleted"/>
-        <Thumb HorizontalAlignment="Stretch" VerticalAlignment="Top" Height="7" Margin="20,10,20,0" Opacity="0" Cursor="SizeNS" Tag="N" DragDelta="ResizeThumb_DragDelta" DragCompleted="ResizeThumb_DragCompleted"/>
-        <Thumb HorizontalAlignment="Stretch" VerticalAlignment="Bottom" Height="7" Margin="20,0,20,10" Opacity="0" Cursor="SizeNS" Tag="S" DragDelta="ResizeThumb_DragDelta" DragCompleted="ResizeThumb_DragCompleted"/>
+        <!-- 8-Direction Invisible Edge & Corner Resize Thumbs (Smooth Screen-Space Frameless Resizing!) -->
+        <Thumb HorizontalAlignment="Left" VerticalAlignment="Stretch" Width="7" Margin="10,20,0,20" Opacity="0" Cursor="SizeWE" Tag="W" DragStarted="ResizeThumb_DragStarted" DragDelta="ResizeThumb_DragDelta" DragCompleted="ResizeThumb_DragCompleted"/>
+        <Thumb HorizontalAlignment="Right" VerticalAlignment="Stretch" Width="7" Margin="0,20,10,20" Opacity="0" Cursor="SizeWE" Tag="E" DragStarted="ResizeThumb_DragStarted" DragDelta="ResizeThumb_DragDelta" DragCompleted="ResizeThumb_DragCompleted"/>
+        <Thumb HorizontalAlignment="Stretch" VerticalAlignment="Top" Height="7" Margin="20,10,20,0" Opacity="0" Cursor="SizeNS" Tag="N" DragStarted="ResizeThumb_DragStarted" DragDelta="ResizeThumb_DragDelta" DragCompleted="ResizeThumb_DragCompleted"/>
+        <Thumb HorizontalAlignment="Stretch" VerticalAlignment="Bottom" Height="7" Margin="20,0,20,10" Opacity="0" Cursor="SizeNS" Tag="S" DragStarted="ResizeThumb_DragStarted" DragDelta="ResizeThumb_DragDelta" DragCompleted="ResizeThumb_DragCompleted"/>
 
-        <Thumb HorizontalAlignment="Left" VerticalAlignment="Top" Width="12" Height="12" Margin="10,10,0,0" Opacity="0" Cursor="SizeNWSE" Tag="NW" DragDelta="ResizeThumb_DragDelta" DragCompleted="ResizeThumb_DragCompleted"/>
-        <Thumb HorizontalAlignment="Right" VerticalAlignment="Top" Width="12" Height="12" Margin="0,10,10,0" Opacity="0" Cursor="SizeNESW" Tag="NE" DragDelta="ResizeThumb_DragDelta" DragCompleted="ResizeThumb_DragCompleted"/>
-        <Thumb HorizontalAlignment="Left" VerticalAlignment="Bottom" Width="12" Height="12" Margin="10,0,0,10" Opacity="0" Cursor="SizeNESW" Tag="SW" DragDelta="ResizeThumb_DragDelta" DragCompleted="ResizeThumb_DragCompleted"/>
+        <Thumb HorizontalAlignment="Left" VerticalAlignment="Top" Width="12" Height="12" Margin="10,10,0,0" Opacity="0" Cursor="SizeNWSE" Tag="NW" DragStarted="ResizeThumb_DragStarted" DragDelta="ResizeThumb_DragDelta" DragCompleted="ResizeThumb_DragCompleted"/>
+        <Thumb HorizontalAlignment="Right" VerticalAlignment="Top" Width="12" Height="12" Margin="0,10,10,0" Opacity="0" Cursor="SizeNESW" Tag="NE" DragStarted="ResizeThumb_DragStarted" DragDelta="ResizeThumb_DragDelta" DragCompleted="ResizeThumb_DragCompleted"/>
+        <Thumb HorizontalAlignment="Left" VerticalAlignment="Bottom" Width="12" Height="12" Margin="10,0,0,10" Opacity="0" Cursor="SizeNESW" Tag="SW" DragStarted="ResizeThumb_DragStarted" DragDelta="ResizeThumb_DragDelta" DragCompleted="ResizeThumb_DragCompleted"/>
 
         <!-- Bottom-Right Visual Resize Grip -->
-        <Thumb HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="18" Height="18" Margin="0,0,15,15" Cursor="SizeNWSE" Tag="SE" ToolTip="拖拽任意边缘或此处自由调整翻译窗口大小" DragDelta="ResizeThumb_DragDelta" DragCompleted="ResizeThumb_DragCompleted">
+        <Thumb x:Name="ResizeGripThumb" HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="18" Height="18" Margin="0,0,15,15" Cursor="SizeNWSE" Tag="SE" ToolTip="拖拽任意边缘或此处自由调整翻译窗口大小（自动记忆）" DragStarted="ResizeThumb_DragStarted" DragDelta="ResizeThumb_DragDelta" DragCompleted="ResizeThumb_DragCompleted">
             <Thumb.Template>
                 <ControlTemplate TargetType="Thumb">
                     <Grid Background="Transparent">

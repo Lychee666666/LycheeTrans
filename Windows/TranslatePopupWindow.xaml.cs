@@ -33,20 +33,47 @@ public partial class TranslatePopupWindow : Window
     private bool _isEditing;
     private bool _suppressLangEvent;
     private int _lookupSeq;
+    private double _currentBgOp = 0.96;
+    private double _currentTextOp = 1.0;
+    private double _currentFontSize = 14.5;
+    private bool _userResizedPopup;
+
+    // Screen-space anchor state for jitter-free 8-direction frameless resizing
+    private double _resizeStartCursorX, _resizeStartCursorY;
+    private double _resizeStartLeft, _resizeStartTop, _resizeStartWidth, _resizeStartHeight;
+    private double _resizeDpiScale = 1.0;
 
     public bool IsKeptOnDesktop => _isKeptOnDesktop;
 
     public void SafeClose()
     {
         if (_isClosing) return;
+        SavePopupWindowSize();
         _isClosing = true;
         try { Close(); } catch { }
     }
 
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
+        SavePopupWindowSize();
         _isClosing = true;
         base.OnClosing(e);
+    }
+
+    private void SavePopupWindowSize()
+    {
+        try
+        {
+            if (!_userResizedPopup && SizeToContent != SizeToContent.Manual) return;
+            double w = !double.IsNaN(Width) && Width >= MinWidth ? Width : ActualWidth;
+            double h = !double.IsNaN(Height) && Height >= MinHeight ? Height : ActualHeight;
+            if (w >= MinWidth && w <= 1600)
+                _settingsService.Current.PopupWidth = Math.Round(w);
+            if (SizeToContent == SizeToContent.Manual && h >= MinHeight && h <= 1080)
+                _settingsService.Current.PopupHeight = Math.Round(h);
+            _settingsService.Save();
+        }
+        catch { }
     }
 
     public TranslatePopupWindow(
@@ -68,34 +95,63 @@ public partial class TranslatePopupWindow : Window
         _onAnnotate = onAnnotate;
 
         InitLanguageSelectors();
-        InitAppearanceFromSettings();
         SetKeepState(_settingsService.Current.KeepPopupOpenOnBlur);
+        InitAppearanceFromSettings();
     }
 
     private void InitAppearanceFromSettings()
     {
         double savedW = _settingsService.Current.PopupWidth;
-        if (savedW >= MinWidth && savedW <= 1300)
+        if (savedW >= MinWidth && savedW <= 1600)
             Width = savedW;
 
         double savedH = _settingsService.Current.PopupHeight;
-        if (savedH >= MinHeight && savedH <= 960)
+        if (savedH >= MinHeight && savedH <= 1080)
         {
             SizeToContent = SizeToContent.Manual;
             Height = savedH;
             EnableFlexibleRows();
         }
 
+        _currentFontSize = Math.Clamp(_settingsService.Current.PopupFontSize <= 0 ? 14.5 : _settingsService.Current.PopupFontSize, 10.0, 28.0);
+        ApplyPopupFontSize(_currentFontSize, save: false);
+
         double bgOp = Math.Clamp(_settingsService.Current.PopupOpacity, 0.0, 1.0);
+        double txtOp = Math.Clamp(_settingsService.Current.PopupTextOpacity, 0.0, 1.0);
+        _currentBgOp = bgOp;
+        _currentTextOp = txtOp;
+
         BgOpacitySlider.Value = bgOp;
         BgOpacityPctText.Text = $"{(int)Math.Round(bgOp * 100)}%";
-        ApplyBackgroundOpacity(bgOp);
-
-        double txtOp = Math.Clamp(_settingsService.Current.PopupTextOpacity, 0.0, 1.0);
         TextOpacitySlider.Value = txtOp;
         TextOpacityPctText.Text = $"{(int)Math.Round(txtOp * 100)}%";
+
+        ApplyBackgroundOpacity(bgOp);
         ApplyTextOpacity(txtOp);
         ApplyPopupCustomTextColor();
+    }
+
+    private void BtnPopupFontDown_Click(object sender, RoutedEventArgs e) => ApplyPopupFontSize(_currentFontSize - 1.0, save: true);
+    private void BtnPopupFontUp_Click(object sender, RoutedEventArgs e) => ApplyPopupFontSize(_currentFontSize + 1.0, save: true);
+
+    private void ApplyPopupFontSize(double size, bool save)
+    {
+        _currentFontSize = Math.Clamp(Math.Round(size * 2) / 2.0, 10.0, 28.0);
+        InteractiveOriginalBlock.FontSize = _currentFontSize;
+        InteractiveOriginalBlock.LineHeight = Math.Round(_currentFontSize * 1.62);
+        OriginalTextBox.FontSize = Math.Max(10.0, _currentFontSize - 0.5);
+        TranslatedTextBox.FontSize = _currentFontSize;
+        DictCardWord.FontSize = Math.Round(_currentFontSize + 3.5);
+        PopupFontSizeText.Text = $"{Math.Round(_currentFontSize):0}";
+
+        if (RichDictCard.Visibility == Visibility.Visible && _activeWordDetail != null)
+            RenderRichWordCard(_activeWordDetail);
+
+        if (save)
+        {
+            _settingsService.Current.PopupFontSize = _currentFontSize;
+            _settingsService.Save();
+        }
     }
 
     private System.Windows.Media.Brush? GetCustomPopupTextBrush()
@@ -145,6 +201,7 @@ public partial class TranslatePopupWindow : Window
     private void ApplyBackgroundOpacity(double bgOp)
     {
         bgOp = Math.Clamp(bgOp, 0.0, 1.0);
+        _currentBgOp = bgOp;
         bool hasCustomBg = ThemeService.TryParseColor(_settingsService.Current.PopupBgColor, out var customBg);
 
         if (hasCustomBg)
@@ -166,28 +223,160 @@ public partial class TranslatePopupWindow : Window
         }
 
         // Borders & shadow smoothly fade all the way to 0% when background opacity reaches 0%
-        RootBorder.BorderBrush = WithAlpha("BorderStrong", bgOp, System.Windows.Media.Color.FromRgb(80, 80, 96));
-        LangBarBorder.BorderBrush = WithAlpha("BorderSubtle", bgOp, System.Windows.Media.Color.FromRgb(80, 80, 96));
-        OrigCardBorder.BorderBrush = WithAlpha("BorderSubtle", bgOp, System.Windows.Media.Color.FromRgb(80, 80, 96));
-        TransCardBorder.BorderBrush = WithAlpha("BorderSubtle", bgOp, System.Windows.Media.Color.FromRgb(80, 80, 96));
-        RichDictCard.BorderBrush = WithAlpha("BorderStrong", bgOp, System.Windows.Media.Color.FromRgb(80, 80, 96));
+        var subtleBorder = WithAlpha("BorderSubtle", bgOp, System.Windows.Media.Color.FromRgb(80, 80, 96));
+        var strongBorder = WithAlpha("BorderStrong", bgOp, System.Windows.Media.Color.FromRgb(80, 80, 96));
+        RootBorder.BorderBrush = strongBorder;
+        LangBarBorder.BorderBrush = subtleBorder;
+        OrigCardBorder.BorderBrush = subtleBorder;
+        TransCardBorder.BorderBrush = subtleBorder;
+        RichDictCard.BorderBrush = strongBorder;
         RootShadow.Opacity = (ThemeService.EffectiveIsLight ? 0.28 : 0.62) * bgOp;
+
+        // ALL inner small boxes (ComboBoxes, EditBox, Buttons, Splitters, Resize Grip) fade together with Background Opacity!
+        var inputBg = WithAlpha("BgInput", bgOp, System.Windows.Media.Color.FromRgb(26, 26, 34));
+        var secBtnBg = WithAlpha("BgSecondaryBtn", bgOp, System.Windows.Media.Color.FromRgb(42, 42, 54));
+
+        CmbPopupSrcLang.Background = inputBg;
+        CmbPopupSrcLang.BorderBrush = subtleBorder;
+        CmbPopupTgtLang.Background = inputBg;
+        CmbPopupTgtLang.BorderBrush = subtleBorder;
+        OriginalTextBox.Background = inputBg;
+        OriginalTextBox.BorderBrush = WithAlpha("BorderAccent", bgOp, System.Windows.Media.Color.FromRgb(10, 132, 255));
+
+        foreach (var btn in new[] { BtnSpeakOrig, BtnToggleEdit, BtnCopyOrig, BtnCloseDictCard, BtnSpeakUs, BtnSpeakUk, BtnPopupFontDown, BtnPopupFontUp })
+        {
+            btn.Background = secBtnBg;
+            btn.BorderBrush = subtleBorder;
+        }
+
+        // Colored action buttons also fade their background smoothly with bgOp
+        var amberBg = MakeAlphaBrush(System.Windows.Media.Color.FromRgb(217, 119, 6), bgOp);
+        var accentColor = ThemeService.GetResourceColor("AccentBlue", System.Windows.Media.Color.FromRgb(10, 132, 255));
+        var accentBg = MakeAlphaBrush(accentColor, bgOp);
+        BtnSaveSentenceVocab.Background = amberBg;
+        BtnSaveRichWord.Background = amberBg;
+        BtnCopyTrans.Background = accentBg;
+        BtnRetranslate.Background = accentBg;
+        BtnClosePopup.Background = MakeAlphaBrush(System.Windows.Media.Color.FromRgb(255, 69, 58), 0.16 * bgOp);
+
+        OrigTransSplitter.Opacity = bgOp;
+        TransDictSplitter.Opacity = bgOp;
+        ResizeGripThumb.Opacity = bgOp;
+
+        RefreshKeepButtonAppearance();
+        RefreshActionButtonsTextOpacity();
+        ApplyOpacityToDynamicDictElements();
     }
 
     private void ApplyTextOpacity(double textOp)
     {
         textOp = Math.Clamp(textOp, 0.0, 1.0);
+        _currentTextOp = textOp;
+
+        // Content hosts
         OrigTextHost.Opacity = textOp;
         TransTextHost.Opacity = textOp;
         DictCardScroll.Opacity = textOp;
+
+        // ALL labels, headers, badges, hints, toast & toolbar text fade together!
+        PopupTitlePanel.Opacity = textOp;
+        OrigHintLabel.Opacity = textOp;
+        TransHeaderLabel.Opacity = textOp;
+        ToastText.Opacity = textOp;
+        DictCardHeaderWrap.Opacity = textOp;
+        DictCardTagsWrap.Opacity = textOp;
+        LangGlobeIcon.Opacity = textOp;
+        BgOpLabel.Opacity = textOp;
+        BgOpacityPctText.Opacity = textOp;
+        TxtOpLabel.Opacity = textOp;
+        TextOpacityPctText.Opacity = textOp;
+        PopupFontSizeText.Opacity = textOp;
+
+        // ComboBox & button text foregrounds
+        var textPri = WithAlpha("TextPrimary", textOp, System.Windows.Media.Color.FromRgb(245, 245, 247));
+        var textSec = WithAlpha("TextSecondary", textOp, System.Windows.Media.Color.FromRgb(180, 184, 196));
+        var accentFg = WithAlpha("AccentBlue", textOp, System.Windows.Media.Color.FromRgb(10, 132, 255));
+
+        CmbPopupSrcLang.Foreground = textPri;
+        CmbPopupTgtLang.Foreground = textPri;
+        BtnSwapLang.Foreground = accentFg;
+
+        foreach (var btn in new[] { BtnSpeakOrig, BtnToggleEdit, BtnCopyOrig, BtnCloseDictCard, BtnSpeakUs, BtnSpeakUk, BtnPopupFontDown, BtnPopupFontUp })
+            btn.Foreground = textPri;
+
+        foreach (var btn in new[] { BtnPinImg, BtnAnnotateImg, BtnCopyImg, BtnSaveImg, BtnOpenMain })
+            btn.Foreground = textSec;
+
+        BtnClosePopup.Foreground = MakeAlphaBrush(System.Windows.Media.Color.FromRgb(239, 68, 68), textOp);
+
+        RefreshKeepButtonAppearance();
+        RefreshActionButtonsTextOpacity();
+    }
+
+    private void RefreshKeepButtonAppearance()
+    {
+        if (_isKeptOnDesktop)
+        {
+            BtnKeepOnDesktop.Background = MakeAlphaBrush(System.Windows.Media.Color.FromRgb(48, 209, 88), _currentBgOp);
+            var fgColor = _currentBgOp < 0.35
+                ? System.Windows.Media.Color.FromRgb(48, 209, 88)
+                : System.Windows.Media.Color.FromRgb(15, 23, 42);
+            BtnKeepOnDesktop.Foreground = MakeAlphaBrush(fgColor, _currentTextOp);
+        }
+        else
+        {
+            BtnKeepOnDesktop.Background = WithAlpha("BgSecondaryBtn", _currentBgOp, System.Windows.Media.Color.FromRgb(42, 42, 54));
+            BtnKeepOnDesktop.Foreground = WithAlpha("TextPrimary", _currentTextOp, System.Windows.Media.Color.FromRgb(245, 245, 247));
+        }
+    }
+
+    private void RefreshActionButtonsTextOpacity()
+    {
+        var accentColor = ThemeService.GetResourceColor("AccentBlue", System.Windows.Media.Color.FromRgb(10, 132, 255));
+        var amberFg = _currentBgOp < 0.35 ? System.Windows.Media.Color.FromRgb(245, 158, 11) : Colors.White;
+        var accentFg = _currentBgOp < 0.35 ? accentColor : Colors.White;
+
+        BtnSaveSentenceVocab.Foreground = MakeAlphaBrush(amberFg, _currentTextOp);
+        BtnSaveRichWord.Foreground = MakeAlphaBrush(amberFg, _currentTextOp);
+        BtnCopyTrans.Foreground = MakeAlphaBrush(accentFg, _currentTextOp);
+        BtnRetranslate.Foreground = MakeAlphaBrush(accentFg, _currentTextOp);
+    }
+
+    private void ApplyOpacityToDynamicDictElements()
+    {
+        foreach (var child in DictCardTagsWrap.Children)
+        {
+            if (child is Border b && b.Tag is System.Windows.Media.Color baseColor)
+                b.Background = MakeAlphaBrush(baseColor, _currentBgOp);
+        }
+        foreach (var child in DictCardBodyPanel.Children)
+        {
+            if (child is Border b)
+            {
+                if (b.Tag is string kind && kind == "phrase")
+                    b.Background = WithAlpha("BgInput", _currentBgOp, System.Windows.Media.Color.FromRgb(26, 26, 34));
+                else if (b.Tag is string kind2 && kind2 == "sentence")
+                    b.BorderBrush = WithAlpha("BorderStrong", _currentBgOp, System.Windows.Media.Color.FromRgb(80, 80, 96));
+            }
+            else if (child is DockPanel dp)
+            {
+                foreach (var sub in dp.Children)
+                {
+                    if (sub is Border posB && posB.Tag is System.Windows.Media.Color posColor)
+                        posB.Background = MakeAlphaBrush(posColor, _currentBgOp);
+                }
+            }
+        }
     }
 
     private void EnableFlexibleRows()
     {
+        double savedOrig = Math.Clamp(_settingsService.Current.PopupOrigRowStar, 0.2, 5.0);
+        double savedTrans = Math.Clamp(_settingsService.Current.PopupTransRowStar, 0.2, 5.0);
         if (!OrigRow.Height.IsStar)
-            OrigRow.Height = new GridLength(Math.Max(80, OrigCardBorder.ActualHeight > 10 ? OrigCardBorder.ActualHeight : 110), GridUnitType.Star);
+            OrigRow.Height = new GridLength(savedOrig, GridUnitType.Star);
         if (!TransRow.Height.IsStar)
-            TransRow.Height = new GridLength(Math.Max(90, TransCardBorder.ActualHeight > 10 ? TransCardBorder.ActualHeight : 135), GridUnitType.Star);
+            TransRow.Height = new GridLength(savedTrans, GridUnitType.Star);
         ClickableWordsScroll.MaxHeight = double.PositiveInfinity;
         TranslatedTextBox.MaxHeight = double.PositiveInfinity;
         DictCardScroll.MaxHeight = double.PositiveInfinity;
@@ -203,12 +392,22 @@ public partial class TranslatePopupWindow : Window
         }
         EnableFlexibleRows();
         if (RichDictCard.Visibility == Visibility.Visible && !DictRow.Height.IsStar)
-            DictRow.Height = new GridLength(Math.Max(120, RichDictCard.ActualHeight > 10 ? RichDictCard.ActualHeight : 180), GridUnitType.Star);
+            DictRow.Height = new GridLength(Math.Clamp(_settingsService.Current.PopupDictRowStar, 0.25, 5.0), GridUnitType.Star);
     }
 
     private void SyncDictRowVisibility()
     {
         bool vis = RichDictCard.Visibility == Visibility.Visible;
+        bool wasVis = TransDictSplitter.Visibility == Visibility.Visible;
+
+        // CRITICAL: Never reset the user's manually dragged inner box sizes when clicking another word!
+        if (vis == wasVis) return;
+
+        if (!vis && DictRow.Height.IsStar && DictRow.Height.Value > 0.05)
+        {
+            SaveInnerRowProportions();
+        }
+
         TransDictSplitter.Visibility = vis ? Visibility.Visible : Visibility.Collapsed;
         DictSplitterRow.Height = vis ? new GridLength(10) : new GridLength(0);
         if (!vis)
@@ -218,11 +417,11 @@ public partial class TranslatePopupWindow : Window
         }
         else if (SizeToContent == SizeToContent.Manual)
         {
-            DictRow.MinHeight = 95;
-            if (!DictRow.Height.IsStar)
-                DictRow.Height = new GridLength(1.1, GridUnitType.Star);
-            if (Height < 500)
-                Height = Math.Min(720, Height + 200);
+            DictRow.MinHeight = 85;
+            DictRow.Height = new GridLength(Math.Clamp(_settingsService.Current.PopupDictRowStar, 0.25, 5.0), GridUnitType.Star);
+            // Respect user's saved outer PopupHeight! Only auto-grow if user never explicitly set a height.
+            if (_settingsService.Current.PopupHeight < MinHeight && Height < 480)
+                Height = Math.Min(720, Height + 180);
         }
         else
         {
@@ -231,9 +430,35 @@ public partial class TranslatePopupWindow : Window
         }
     }
 
+    private void SaveInnerRowProportions()
+    {
+        if (OrigRow.Height.IsStar && TransRow.Height.IsStar)
+        {
+            double orig = Math.Max(0.05, OrigRow.Height.Value);
+            double trans = Math.Max(0.05, TransRow.Height.Value);
+            double dict = (RichDictCard.Visibility == Visibility.Visible && DictRow.Height.IsStar)
+                ? Math.Max(0.05, DictRow.Height.Value)
+                : 0;
+            double sum = orig + trans + dict;
+            double scale = (dict > 0 ? 3.3 : 2.2) / Math.Max(0.01, sum);
+            _settingsService.Current.PopupOrigRowStar = Math.Round(orig * scale, 4);
+            _settingsService.Current.PopupTransRowStar = Math.Round(trans * scale, 4);
+            if (dict > 0)
+                _settingsService.Current.PopupDictRowStar = Math.Round(dict * scale, 4);
+            if (SizeToContent == SizeToContent.Manual && Height >= MinHeight)
+                _settingsService.Current.PopupHeight = Math.Round(Height);
+            _settingsService.Save();
+        }
+    }
+
     private void InnerSplitter_DragStarted(object sender, System.Windows.Controls.Primitives.DragStartedEventArgs e)
     {
         EnsureManualFlexibleLayout();
+    }
+
+    private void InnerSplitter_DragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
+    {
+        SaveInnerRowProportions();
     }
 
     private void BgOpacitySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -270,42 +495,56 @@ public partial class TranslatePopupWindow : Window
         }
     }
 
+    private void ResizeThumb_DragStarted(object sender, System.Windows.Controls.Primitives.DragStartedEventArgs e)
+    {
+        EnsureManualFlexibleLayout();
+        _userResizedPopup = true;
+        _resizeDpiScale = Math.Max(0.5, NativeMethods.GetSystemDpiScale());
+        NativeMethods.GetCursorPos(out var pt);
+        _resizeStartCursorX = pt.X / _resizeDpiScale;
+        _resizeStartCursorY = pt.Y / _resizeDpiScale;
+        _resizeStartLeft = Left;
+        _resizeStartTop = Top;
+        _resizeStartWidth = !double.IsNaN(Width) && Width > 0 ? Width : ActualWidth;
+        _resizeStartHeight = !double.IsNaN(Height) && Height > 0 ? Height : ActualHeight;
+    }
+
     private void ResizeThumb_DragDelta(object sender, System.Windows.Controls.Primitives.DragDeltaEventArgs e)
     {
         if (sender is not System.Windows.Controls.Primitives.Thumb thumb || thumb.Tag is not string dir) return;
 
         EnsureManualFlexibleLayout();
+        _userResizedPopup = true;
+
+        NativeMethods.GetCursorPos(out var pt);
+        double dx = (pt.X / _resizeDpiScale) - _resizeStartCursorX;
+        double dy = (pt.Y / _resizeDpiScale) - _resizeStartCursorY;
 
         if (dir.Contains('E'))
         {
-            Width = Math.Clamp(Width + e.HorizontalChange, MinWidth, 1300);
+            Width = Math.Clamp(_resizeStartWidth + dx, MinWidth, 1600);
         }
         if (dir.Contains('W'))
         {
-            double newW = Math.Clamp(Width - e.HorizontalChange, MinWidth, 1300);
-            double diff = Width - newW;
+            double newW = Math.Clamp(_resizeStartWidth - dx, MinWidth, 1600);
+            Left = _resizeStartLeft + (_resizeStartWidth - newW);
             Width = newW;
-            Left += diff;
         }
         if (dir.Contains('S'))
         {
-            Height = Math.Clamp(Height + e.VerticalChange, MinHeight, 960);
+            Height = Math.Clamp(_resizeStartHeight + dy, MinHeight, 1080);
         }
         if (dir.Contains('N'))
         {
-            double newH = Math.Clamp(Height - e.VerticalChange, MinHeight, 960);
-            double diff = Height - newH;
+            double newH = Math.Clamp(_resizeStartHeight - dy, MinHeight, 1080);
+            Top = _resizeStartTop + (_resizeStartHeight - newH);
             Height = newH;
-            Top += diff;
         }
     }
 
     private void ResizeThumb_DragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
     {
-        _settingsService.Current.PopupWidth = Math.Round(Width);
-        if (SizeToContent == SizeToContent.Manual)
-            _settingsService.Current.PopupHeight = Math.Round(Height);
-        _settingsService.Save();
+        SavePopupWindowSize();
     }
 
     private void InitLanguageSelectors()
@@ -402,18 +641,8 @@ public partial class TranslatePopupWindow : Window
     private void SetKeepState(bool keep)
     {
         _isKeptOnDesktop = keep;
-        if (keep)
-        {
-            BtnKeepOnDesktop.Content = "📌 已保留";
-            BtnKeepOnDesktop.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(48, 209, 88)); // Apple Green
-            BtnKeepOnDesktop.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(15, 23, 42));
-        }
-        else
-        {
-            BtnKeepOnDesktop.Content = "📌 保留";
-            BtnKeepOnDesktop.SetResourceReference(System.Windows.Controls.Button.BackgroundProperty, "BgSecondaryBtn");
-            BtnKeepOnDesktop.SetResourceReference(System.Windows.Controls.Button.ForegroundProperty, "TextPrimary");
-        }
+        BtnKeepOnDesktop.Content = keep ? "📌 已保留" : "📌 保留";
+        RefreshKeepButtonAppearance();
     }
 
     private void EnsureWithinScreen()
@@ -435,16 +664,21 @@ public partial class TranslatePopupWindow : Window
     public void PositionNear(Rect anchorDipRect)
     {
         var workArea = SystemParameters.WorkArea;
+        double estW = !double.IsNaN(Width) && Width >= MinWidth ? Width : 540;
+        double estH = (SizeToContent == SizeToContent.Manual && !double.IsNaN(Height) && Height >= MinHeight) ? Height : 340;
+
         double left = anchorDipRect.Left;
         double top = anchorDipRect.Bottom + 10;
 
-        if (left + Width > workArea.Right - 10)
-            left = Math.Max(workArea.Left + 10, workArea.Right - Width - 10);
+        if (left + estW > workArea.Right - 10)
+            left = Math.Max(workArea.Left + 10, workArea.Right - estW - 10);
         if (left < workArea.Left + 10)
             left = workArea.Left + 10;
 
-        if (top + 320 > workArea.Bottom)
-            top = Math.Max(workArea.Top + 10, anchorDipRect.Top - 320);
+        if (top + estH > workArea.Bottom - 10)
+            top = Math.Max(workArea.Top + 10, anchorDipRect.Top - estH - 10);
+        if (top + estH > workArea.Bottom - 10)
+            top = Math.Max(workArea.Top + 10, workArea.Bottom - estH - 10);
 
         Left = left;
         Top = top;
@@ -637,8 +871,11 @@ public partial class TranslatePopupWindow : Window
             DictCardTagsWrap.Children.Add(CreateBadge($"📚 {src}", "#1E3A5F", "#7DD3FC"));
         }
 
-        // Rich body sections
+        // Rich body sections (scales with _currentFontSize, respects PopupTextColor & _currentBgOp!)
         DictCardBodyPanel.Children.Clear();
+        var customTextBrush = GetCustomPopupTextBrush();
+        double bodyFont = Math.Max(10.0, _currentFontSize - 1.0);
+        double subFont = Math.Max(10.0, _currentFontSize - 2.0);
 
         // 1. Meanings (by POS)
         if (detail.Meanings.Count > 0)
@@ -657,10 +894,11 @@ public partial class TranslatePopupWindow : Window
                 var meaningTb = new TextBlock
                 {
                     Text = m.Meaning,
-                    FontSize = 13.5,
+                    FontSize = bodyFont,
                     TextWrapping = TextWrapping.Wrap
                 };
-                meaningTb.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
+                if (customTextBrush != null) meaningTb.Foreground = customTextBrush;
+                else meaningTb.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
                 row.Children.Add(meaningTb);
                 DictCardBodyPanel.Children.Add(row);
             }
@@ -671,7 +909,7 @@ public partial class TranslatePopupWindow : Window
             {
                 Text = "未查到该词的详细释义。",
                 Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(148, 163, 184)),
-                FontSize = 13
+                FontSize = subFont
             });
         }
 
@@ -682,11 +920,12 @@ public partial class TranslatePopupWindow : Window
             var wf = new TextBlock
             {
                 Text = detail.WordForms,
-                FontSize = 12,
+                FontSize = subFont,
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 0, 0, 4)
             };
-            wf.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
+            if (customTextBrush != null) wf.Foreground = customTextBrush;
+            else wf.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
             DictCardBodyPanel.Children.Add(wf);
         }
 
@@ -696,7 +935,7 @@ public partial class TranslatePopupWindow : Window
             var syn = new TextBlock
             {
                 Text = detail.Synonyms,
-                FontSize = 12,
+                FontSize = subFont,
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 0, 0, 4)
             };
@@ -712,29 +951,31 @@ public partial class TranslatePopupWindow : Window
             {
                 var pBorder = new Border
                 {
+                    Tag = "phrase",
+                    Background = WithAlpha("BgInput", _currentBgOp, System.Windows.Media.Color.FromRgb(26, 26, 34)),
                     CornerRadius = new CornerRadius(6),
                     Padding = new Thickness(8, 4, 8, 4),
                     Margin = new Thickness(0, 0, 0, 4),
                     Cursor = System.Windows.Input.Cursors.Hand,
                     ToolTip = "点击复制该短语"
                 };
-                pBorder.SetResourceReference(Border.BackgroundProperty, "BgInput");
                 var sp = new WrapPanel();
                 var pTerm = new TextBlock
                 {
                     Text = p.Phrase,
                     FontWeight = FontWeights.SemiBold,
-                    FontSize = 12.5,
+                    FontSize = subFont,
                     Margin = new Thickness(0, 0, 8, 0)
                 };
                 pTerm.SetResourceReference(TextBlock.ForegroundProperty, "TextLink");
                 var pTrans = new TextBlock
                 {
                     Text = p.Translation,
-                    FontSize = 12.5,
+                    FontSize = subFont,
                     TextWrapping = TextWrapping.Wrap
                 };
-                pTrans.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
+                if (customTextBrush != null) pTrans.Foreground = customTextBrush;
+                else pTrans.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
                 sp.Children.Add(pTerm);
                 sp.Children.Add(pTrans);
                 pBorder.Child = sp;
@@ -756,30 +997,33 @@ public partial class TranslatePopupWindow : Window
             {
                 var sBorder = new Border
                 {
+                    Tag = "sentence",
+                    BorderBrush = WithAlpha("BorderStrong", _currentBgOp, System.Windows.Media.Color.FromRgb(80, 80, 96)),
                     BorderThickness = new Thickness(2.5, 0, 0, 0),
                     Padding = new Thickness(8, 2, 0, 2),
                     Margin = new Thickness(0, 0, 0, 6)
                 };
-                sBorder.SetResourceReference(Border.BorderBrushProperty, "BorderStrong");
                 var sp = new StackPanel();
                 var enTb = new TextBlock
                 {
                     Text = s.English,
-                    FontSize = 12.5,
+                    FontSize = subFont,
                     TextWrapping = TextWrapping.Wrap
                 };
-                enTb.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
+                if (customTextBrush != null) enTb.Foreground = customTextBrush;
+                else enTb.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
                 sp.Children.Add(enTb);
                 if (!string.IsNullOrWhiteSpace(s.Chinese))
                 {
                     var zhTb = new TextBlock
                     {
                         Text = s.Chinese,
-                        FontSize = 12,
+                        FontSize = Math.Max(10.0, subFont - 0.5),
                         TextWrapping = TextWrapping.Wrap,
                         Margin = new Thickness(0, 2, 0, 0)
                     };
-                    zhTb.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
+                    if (customTextBrush != null) zhTb.Foreground = customTextBrush;
+                    else zhTb.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
                     sp.Children.Add(zhTb);
                 }
                 sBorder.Child = sp;
@@ -796,17 +1040,19 @@ public partial class TranslatePopupWindow : Window
         {
             Text = title,
             Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(148, 163, 184)),
-            FontSize = 11.5,
+            FontSize = Math.Max(10.0, _currentFontSize - 3.0),
             FontWeight = FontWeights.SemiBold,
             Margin = new Thickness(0, 6, 0, 4)
         });
     }
 
-    private static Border CreateBadge(string text, string bgHex, string fgHex)
+    private Border CreateBadge(string text, string bgHex, string fgHex)
     {
+        var baseColor = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(bgHex);
         return new Border
         {
-            Background = (System.Windows.Media.Brush)new BrushConverter().ConvertFromString(bgHex)!,
+            Tag = baseColor,
+            Background = MakeAlphaBrush(baseColor, _currentBgOp),
             CornerRadius = new CornerRadius(4),
             Padding = new Thickness(6, 2, 6, 2),
             Margin = new Thickness(0, 0, 5, 4),
